@@ -24,9 +24,13 @@ async function read(expression) {
   const pages = await (
     await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(2500) })
   ).json()
-  const socket = new WebSocket(
-    pages.find((p) => p.url.startsWith('http://tauri.localhost/')).webSocketDebuggerUrl,
-  )
+  // Android may keep a detached WebView at the same URL after changing windows.
+  const page = pages.find((p) => {
+    if (!p.url.startsWith('http://tauri.localhost/')) return false
+    return !p.description?.startsWith('{') || JSON.parse(p.description).attached !== false
+  })
+  assert(page, 'No attached Toy Lab WebView')
+  const socket = new WebSocket(page.webSocketDebuggerUrl)
   const timer = setTimeout(() => socket.close(), 30000)
   try {
     await once(socket, 'open', { signal: AbortSignal.timeout(5000) })
@@ -80,7 +84,7 @@ async function drag(selector, from, to, ms = 250) {
   shell('input', 'swipe', ...args, String(ms))
   await delay(280)
 }
-async function start() {
+async function start({ macTrackpad = false } = {}) {
   forwardOff()
   shell('am', 'force-stop', id)
   assert(
@@ -88,7 +92,8 @@ async function start() {
       .split('\n')
       .some((s) => s.endsWith(' ' + id)),
   )
-  shell('am', 'start', '-W', '-n', id + '/cn.home.toylab.MainActivity')
+  const flags = macTrackpad ? ['--ez', 'cn.home.toylab.MAC_TRACKPAD', 'true'] : []
+  shell('am', 'start', '-W', ...flags, '-n', id + '/cn.home.toylab.MainActivity')
   await delay(1300)
   const pid = shell('pidof', id)
   port = adb('forward', 'tcp:0', 'localabstract:webview_devtools_remote_' + pid)

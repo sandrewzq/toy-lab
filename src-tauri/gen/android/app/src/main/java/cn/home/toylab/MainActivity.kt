@@ -1,11 +1,14 @@
 package cn.home.toylab
 
+import android.os.Build
 import android.os.Bundle
-import android.webkit.WebView
-import android.webkit.JavascriptInterface
-import android.print.PrintManager
 import android.print.PrintAttributes
+import android.print.PrintManager
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
@@ -14,6 +17,36 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : TauriActivity() {
     private var printing: WebView? = null
+    private val macPreview by lazy {
+        BuildConfig.DEBUG && Build.HARDWARE == "ranchu" &&
+            intent.getBooleanExtra("cn.home.toylab.MAC_TRACKPAD", false)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.action != MotionEvent.ACTION_SCROLL || !macPreview ||
+            !event.isFromSource(InputDevice.SOURCE_MOUSE) || event.pointerCount != 1
+        ) return super.dispatchGenericMotionEvent(event)
+
+        // In the Mac preview, scrcpy sends one wheel tick per 10 trackpad points.
+        // The emulator WebView scrolls 64 CSS pixels per tick. Keep touch events native.
+        val coords = MotionEvent.PointerCoords()
+        val pointer = MotionEvent.PointerProperties()
+        event.getPointerCoords(0, coords)
+        event.getPointerProperties(0, pointer)
+        for (axis in intArrayOf(MotionEvent.AXIS_VSCROLL, MotionEvent.AXIS_HSCROLL)) {
+            coords.setAxisValue(axis, coords.getAxisValue(axis) * (10f / 64f))
+        }
+        val adjusted = MotionEvent.obtain(
+            event.downTime, event.eventTime, event.action, 1, arrayOf(pointer), arrayOf(coords),
+            event.metaState, event.buttonState, event.xPrecision, event.yPrecision,
+            event.deviceId, event.edgeFlags, event.source, event.flags
+        )
+        return try {
+            super.dispatchGenericMotionEvent(adjusted)
+        } finally {
+            adjusted.recycle()
+        }
+    }
 
     override fun onResume() {
         super.onResume()
@@ -44,8 +77,23 @@ class MainActivity : TauriActivity() {
             javaScriptCanOpenWindowsAutomatically = false
             setGeolocationEnabled(false)
         }
-        // This bridge has no parameters and no file, URL or shell access.
-        // The app only displays the bundled, navigation-restricted main document.
+        // WebView can defer localStorage writes past a quick exit. Keep one private
+        // progress snapshot, without exposing preferences keys or arbitrary paths.
+        val progress = getSharedPreferences("progress", MODE_PRIVATE)
+        webView.addJavascriptInterface(object {
+            @JavascriptInterface
+            fun read(): String? = progress.getString("device-v1", null)
+
+            @JavascriptInterface
+            fun save(snapshot: String): Boolean {
+                if (snapshot.length > 1_048_576) return false
+                // The JavaScript bridge runs off the UI thread. Acknowledge only
+                // after the write so an immediate process stop keeps this step.
+                return progress.edit().putString("device-v1", snapshot).commit()
+            }
+        }, "ToyProgress")
+
+        // Printing has no parameters and only uses the bundled document.
         webView.addJavascriptInterface(object {
             @JavascriptInterface
             fun print() {
