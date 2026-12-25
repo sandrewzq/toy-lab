@@ -1,0 +1,230 @@
+<script setup lang="ts">
+import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
+import type { Catalog, Card } from './types'
+import { levels, serial, sum } from './types'
+import { record, value, change } from './progress'
+import { key, thumb } from './library'
+import {
+  ArrowRight,
+  ChevronRight,
+  Heart,
+  Star,
+  SlidersHorizontal,
+  Search,
+  LayoutGrid,
+  Box,
+  Shapes,
+  Check,
+  ArrowUp,
+  RotateCcw,
+  Play,
+} from 'lucide-vue-next'
+const props = defineProps<{ pack: Catalog; filter: Filters }>()
+const emit = defineEmits<{ open: [item: Card, go?: boolean]; refine: []; results: [items: Card[]] }>()
+const k = (b: Card) => key(props.pack, b)
+const liked = (b: Card) => !!value(k(b), 'favorite')
+const series = ref<HTMLElement>()
+
+const showUp = ref(false)
+const resume = computed(
+  () =>
+    props.pack.items
+      .filter((b) => record(k(b), 'step') && !value(k(b), 'done'))
+      .sort((a, b) => record(k(b), 'step').at - record(k(a), 'step').at)[0],
+)
+const feature = computed(
+  () => resume.value ?? props.pack.items.find((b) => b.id === props.pack.featured) ?? props.pack.items[0],
+)
+function photo(b: Card) {
+  return thumb(props.pack, b)
+}
+const available = computed(() =>
+  props.pack.items.filter((b) => matches(b, props.pack, props.filter, liked(b), !!value(k(b), 'done'))),
+)
+const limits = computed(() =>
+  [
+    props.filter.level ? levels[props.filter.level] : '',
+    ...props.filter.limits.map((v, i) => (v !== '' ? props.pack.materials[i] + ' ≤ ' + v : '')),
+  ].filter(Boolean),
+)
+function reset() {
+  Object.assign(props.filter, emptyFilters())
+}
+function scroll() {
+  showUp.value = window.scrollY > 820
+}
+function top() {
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+function pickSeries(i: number, e: MouseEvent) {
+  props.filter.cat = i
+  const btn = e.currentTarget as HTMLElement
+  const rail = series.value!
+  if (
+    btn.offsetLeft < rail.scrollLeft ||
+    btn.offsetLeft + btn.offsetWidth > rail.scrollLeft + rail.offsetWidth
+  )
+    rail.scrollTo({ left: btn.offsetLeft - 12, behavior: 'smooth' })
+}
+function open(b: Card, go = false) {
+  props.filter.y = scrollY
+  props.filter.x = series.value?.scrollLeft || 0
+  emit('results', available.value)
+  emit('open', b, go)
+}
+
+defineExpose({ available })
+onMounted(async () => {
+  await nextTick()
+  if (!series.value) return
+  if (series.value) series.value.scrollLeft = props.filter.x
+  window.scrollTo(0, props.filter.y)
+  scroll()
+  window.addEventListener('scroll', scroll, { passive: true })
+})
+onBeforeUnmount(() => window.removeEventListener('scroll', scroll))
+</script>
+<script lang="ts">
+export interface Filters {
+  q: string
+  level: number
+  limits: (number | '')[]
+  cat: number
+  type: number
+  list: string
+  x: number
+  y: number
+}
+export function emptyFilters(): Filters {
+  return { q: '', level: 0, limits: [], cat: -1, type: 0, list: '', x: 0, y: 0 }
+}
+export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done: boolean) {
+  const text = [b.name, b.keywords, b.id, p.series[b.cat], b.flat ? '平面' : '立体', levels[b.level]]
+    .join(' ')
+    .toLowerCase()
+  return (
+    (!f.list || (f.list === 'saved' ? favorite : done)) &&
+    (f.cat < 0 || f.cat === b.cat) &&
+    (!f.type || b.flat === (f.type === 1)) &&
+    (!f.level || f.level === b.level) &&
+    f.limits.every((v, i) => v === '' || v == null || b.needs[i] <= v) &&
+    f.q
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .every((v) => (/^\d+$/.test(v) ? Number(v) === b.number : text.includes(v)))
+  )
+}
+</script>
+<template>
+  <section v-if="!filter.list" class="hero" :style="{ '--paper': feature.bg }">
+    <div class="heroCopy">
+      <span class="badge"
+        ><component :is="resume ? Play : Star" :size="17" fill="currentColor" />{{
+          resume
+            ? '继续搭 · 第 ' + Math.min(value(k(feature), 'step') + 1, feature.length) + ' 步'
+            : '本册推荐'
+        }}</span
+      >
+      <h1>{{ feature.name }}</h1>
+      <p v-if="feature.desc">{{ feature.desc }}</p>
+      <div class="stats">
+        <span :class="'rank rank' + feature.level">{{ levels[feature.level] }}</span
+        ><span>{{ sum(feature.needs) }} {{ pack.unit }}</span
+        ><span>{{ feature.length }} 步</span>
+      </div>
+      <button class="primary" data-test="hero" @click="open(feature, !!resume)">
+        {{ resume ? '继续搭' : '开始拼搭' }} <ArrowRight />
+      </button>
+    </div>
+    <div class="landscape" @click="open(feature, !!resume)">
+      <img class="sky" src="/scene.svg" alt="" />
+      <img class="heroToy" :alt="feature.name" fetchpriority="high" :src="photo(feature)" />
+    </div>
+  </section>
+  <section class="gallery">
+    <div class="tools">
+      <h2>
+        <LayoutGrid :size="28" color="#3267ed" />{{
+          filter.list === 'saved' ? '我的收藏' : filter.list === 'done' ? '已完成' : '拼搭图鉴'
+        }}<small>{{ available.length }}</small>
+      </h2>
+      <div class="switch">
+        <button
+          v-for="(name, i) of ['全部', '平面', '立体']"
+          :key="name"
+          :aria-pressed="filter.type === i"
+          @click="filter.type = i"
+        >
+          <Shapes v-if="i === 1" :size="19" /><Box v-if="i === 2" :size="19" />{{ name }}
+        </button>
+      </div>
+      <div class="searchRow">
+        <label class="search"
+          ><Search :size="20" /><input
+            v-model="filter.q"
+            type="search"
+            maxlength="50"
+            placeholder="搜索作品或编号"
+            aria-label="搜索作品或编号"
+        /></label>
+        <button class="outline" @click="emit('refine')" :aria-pressed="limits.length > 0">
+          <SlidersHorizontal :size="18" />材料与难度
+        </button>
+      </div>
+    </div>
+    <div class="categories" ref="series">
+      <button
+        v-for="(name, i) in ['全部系列', ...pack.series]"
+        :key="i"
+        :aria-pressed="filter.cat === i - 1"
+        @click="pickSeries(i - 1, $event)"
+      >
+        {{ name }}
+      </button>
+    </div>
+    <div v-if="limits.length || filter.list" class="applied">
+      {{ limits.join(' · ') }} <button @click="reset"><RotateCcw :size="16" />全部作品</button>
+    </div>
+    <div class="grid">
+      <article
+        v-for="b of available"
+        :key="b.id"
+        class="card"
+        :style="{ '--paper': b.bg }"
+        :data-id="b.id"
+      >
+        <button class="cardLink" @click="open(b)" :aria-label="b.name">
+          <span class="art">
+            <span :class="'rank rank' + b.level">{{ levels[b.level] }}</span>
+            <img loading="lazy" decoding="async" :src="photo(b)" :alt="b.name" />
+            <span v-if="value(k(b), 'done')" class="tag made"><Check :size="17" />完成</span>
+          </span>
+          <span class="base"
+            ><span
+              ><strong>{{ b.name }}</strong> <small>{{ serial(b.number) }}</small><span class="stats"
+                ><span>{{ sum(b.needs) }} {{ pack.unit }}</span
+                ><span>{{ b.length }} 步</span></span
+              ></span
+            >
+            <span class="go"><ChevronRight :size="24" /></span
+          ></span>
+        </button>
+        <button
+          class="heart"
+          :aria-pressed="liked(b)"
+          :aria-label="(liked(b) ? '取消收藏' : '收藏') + b.name"
+          @click="change(k(b), 'favorite', liked(b) ? 0 : 1)"
+        >
+          <Heart :size="23" :fill="liked(b) ? 'currentColor' : 'none'" />
+        </button>
+      </article>
+    </div>
+    <div v-if="!available.length" class="empty">
+      <Shapes :size="46" />
+      <h3>没有找到作品，试试别的条件吧</h3>
+      <button class="primary" @click="reset">查看全部</button>
+    </div>
+    <button v-if="showUp" class="up" @click="top" aria-label="回到顶部"><ArrowUp /></button>
+  </section>
+</template>

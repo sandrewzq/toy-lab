@@ -1,0 +1,495 @@
+// Port of the supplied handout. Coordinates are in tile-edge units.
+import type { Piece, Work } from '../types'
+import { move } from './motion'
+type Vec = number[]
+type Face = Piece & { v: Vec[]; box: number[] }
+export interface View {
+  step?: number
+  angle?: number
+  complete?: boolean
+  shadow?: boolean
+  demo?: number
+  separatePath?: boolean
+  paper?: 'ink' | 'mono'
+}
+const sqrt3 = Math.sqrt(3) / 2
+export const palette: Record<string, string[]> = {
+  green: ['#83ca39', '#328137', '#c5f07c', '#67b82c'],
+  ice: ['#c9e7ff', '#528cbd', '#f8fdff', '#a2d8ff'],
+  indigo: ['#485ec4', '#182879', '#909fff', '#324abb'],
+  red: ['#fa4346', '#bb1530', '#ff9960', '#f92642'],
+  rose: ['#ff6499', '#ba164f', '#ffa3b2', '#ff417e'],
+  orange: ['#ff8524', '#da4208', '#ffcd57', '#ff7024'],
+  sun: ['#ffcb10', '#d77a06', '#ffed65', '#ffb105'],
+  aqua: ['#12d3b2', '#008880', '#69f5d2', '#00c4b2'],
+  blue: ['#258df9', '#0642ad', '#83d6ff', '#1777ed'],
+  purple: ['#9e6bff', '#5d32b5', '#d7b2ff', '#9553eb'],
+  old: ['#e2e9ef', '#7c90a3', '#fafcfd', '#dbe4ec'],
+}
+const round = (n: number) => Math.round(n * 100) / 100,
+  coord = (a: Vec) => a.map(round).join(','),
+  xy = (a: Vec[]) => a.map(coord).join(' ')
+const points = (n: number) =>
+  n === 3
+    ? [
+        [0, 0],
+        [100, 0],
+        [50, 100 * sqrt3],
+      ]
+    : [
+        [0, 0],
+        [100, 0],
+        [100, 100],
+        [0, 100],
+      ]
+const center = (a: Vec[]) =>
+  a.reduce(
+    (v, p) => v.map((c, i) => c + p[i] / a.length),
+    a[0].map(() => 0),
+  )
+const mix = (a: Vec, b: Vec, s: number) => a.map((n, i) => n + (b[i] - n) * s)
+function plastic(name: string, n: number) {
+  const [tint, dark, light, core] = palette[name],
+    id = name + n,
+    v = points(n),
+    o = center(v),
+    gray = name === 'old'
+  const size = n === 3 ? 0.59 : 0.765
+  const inset = (factor: number) => v.map((p) => mix(o, p, factor))
+  const path = (factor: number, fill: string, stroke: string, width: number, attr = '') =>
+    '<polygon points="' +
+    xy(inset(factor)) +
+    '" fill="' +
+    fill +
+    '" stroke="' +
+    stroke +
+    '" stroke-width="' +
+    width +
+    '" stroke-linejoin="round" ' +
+    attr +
+    '/>'
+  const grd = (k: string, a: string, b: string, c: string, dir = '0%') =>
+    '<linearGradient id="' +
+    id +
+    k +
+    '" x1="' +
+    dir +
+    '" y1="0%" x2="' +
+    (dir === '0%' ? '100%' : '0%') +
+    '" y2="100%"><stop stop-color="' +
+    a +
+    '"/><stop offset=".47" stop-color="' +
+    b +
+    '"/><stop offset="1" stop-color="' +
+    c +
+    '"/></linearGradient>'
+  let svg = grd('f', light, tint, core) + grd('b', core, tint, light, '100%')
+  svg += '<g id="' + id + '">'
+  svg += path(n === 3 ? 0.924 : 0.948, 'url(#' + id + 'b)', dark, 5.1)
+  svg += path(n === 3 ? 0.915 : 0.943, 'none', light, 2.3, 'opacity=".9"')
+  svg += path(size, 'url(#' + id + 'f)', dark, 3.4, 'opacity=".92"')
+  svg += path(size - 0.025, 'none', light, 2.4)
+  const inn = inset(size - 0.046)
+  inn.forEach((a, i) => {
+    let b = inn[(i + 1) % n],
+      mid = mix(a, b, 0.5),
+      e = mix(o, mid, n === 4 ? 0.37 : 0.42)
+    svg +=
+      '<polygon points="' +
+      xy([a, mid, e, o]) +
+      '" fill="#fff" opacity="' +
+      [0.16, 0.05, 0.18, 0.08][i] +
+      '"/><polygon points="' +
+      xy([mid, b, o, e]) +
+      '" fill="' +
+      (i % 2 ? '#fff' : dark) +
+      '" opacity=".09"/>'
+    svg +=
+      '<path d="M' +
+      coord(a) +
+      'L' +
+      coord(o) +
+      'L' +
+      coord(e) +
+      'L' +
+      coord(mid) +
+      '" stroke="white" stroke-width=".55" fill="none" opacity=".26"/>'
+  })
+  for (let i = 0; i < n; i++) {
+    const a = v[i],
+      b = v[(i + 1) % n],
+      deg = round((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI)
+    svg += '<g transform="translate(' + coord(a) + ') rotate(' + deg + ')">'
+    svg += '<path d="M9 2.1H91" stroke="white" stroke-width="1.25" stroke-linecap="round" opacity=".75"/>'
+    svg +=
+      '<path d="M' +
+      (n === 4 ? '12 9.4H88' : '18 9.4H82') +
+      '" stroke="' +
+      dark +
+      '" stroke-width="1.05" stroke-linecap="round" opacity=".58"/>'
+    for (const x of [21, 62]) {
+      svg +=
+        '<rect x="' +
+        x +
+        '" y="3.3" width="17" height="4.8" rx="1" fill="' +
+        dark +
+        '"/><rect x="' +
+        (x + 0.45) +
+        '" y="3.8" width="16.1" height="3.7" rx=".7" fill="' +
+        (gray ? '#90a1ac' : '#203047') +
+        '" opacity="' +
+        (gray ? 0.48 : 0.83) +
+        '"/><path d="M' +
+        (x + 1) +
+        ' 4.4h15" stroke="white" stroke-width=".85" opacity=".45"/>'
+    }
+    svg +=
+      '<path d="M41 3h9M54 3h3" stroke="white" opacity=".82" stroke-linecap="round" stroke-width="1.25"/>'
+    const p = mix(a, o, n === 3 ? 0.219 : 0.14)
+    svg +=
+      '</g><circle cx="' +
+      round(p[0]) +
+      '" cy="' +
+      round(p[1]) +
+      '" r="2.15" fill="' +
+      dark +
+      '" opacity=".85"/><circle cx="' +
+      round(p[0] - 0.38) +
+      '" cy="' +
+      round(p[1] - 0.25) +
+      '" r="1.55" fill="' +
+      light +
+      '"/><circle cx="' +
+      round(p[0] - 0.7) +
+      '" cy="' +
+      round(p[1] - 0.5) +
+      '" r=".9" fill="white" opacity=".85"/>'
+  }
+  return svg + '</g>'
+}
+export function defs(mode: 'screen' | 'ink' | 'mono' = 'screen') {
+  return (
+    '<svg class="stock" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden"><defs>' +
+    Object.keys(palette)
+      .map((c) =>
+        mode === 'screen'
+          ? plastic(c, 4) + plastic(c, 3)
+          : [3, 4].map((n) => printTiles(c, n, mode === 'mono')).join(''),
+      )
+      .join('') +
+    '<radialGradient id="shadow"><stop stop-color="#193358" stop-opacity=".27"/><stop offset=".66" stop-color="#244478" stop-opacity=".105"/><stop offset="1" stop-color="#193358" stop-opacity="0"/></radialGradient></defs></svg>'
+  )
+}
+const det = (a: Vec, b: Vec, c: Vec) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+/* 用投影多边形的相交区域决定先后顺序，能从不同方向检查接缝。 */
+function overlap(a: Vec[], b: Vec[]) {
+  let poly = a,
+    sign = Math.sign(det(b[0], b[1], b[2]))
+  for (let j = 0; j < b.length; j++) {
+    const r = b[j],
+      s = b[(j + 1) % b.length],
+      next = []
+    for (let i = 0; i < poly.length; i++) {
+      const u = poly[i],
+        v = poly[(i + 1) % poly.length],
+        l = sign * det(r, s, u),
+        m = sign * det(r, s, v)
+      if (l >= 0) next.push(u)
+      if (l < 0 !== m < 0) next.push(mix(u, v, l / (l - m)))
+    }
+    poly = next
+    if (poly.length < 3) return null
+  }
+  return Math.abs(poly.slice(2).reduce((k, p, i) => k + det(poly[0], poly[i + 1], p), 0)) > 1e-5
+    ? center(poly)
+    : null
+}
+function depth({ v: [a, b, c] }: Face, p: Vec) {
+  return (a[2] * det(p, b, c) + b[2] * det(p, c, a) + c[2] * det(p, a, b)) / det(a, b, c)
+}
+function paintOrder(faces: Face[]) {
+  for (const f of faces) {
+    const xs = f.v.map((p) => p[0]),
+      ys = f.v.map((p) => p[1])
+    f.box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+  }
+  const before = faces.map(() => new Set<number>())
+  for (let i = 0; i < faces.length; i++)
+    for (let j = 0; j < i; j++) {
+      const a = faces[i],
+        b = faces[j]
+      if (a.box[0] >= b.box[2] || b.box[0] >= a.box[2] || a.box[1] >= b.box[3] || b.box[1] >= a.box[3])
+        continue
+      const q = overlap(a.v, b.v)
+      if (q) {
+        if (depth(a, q) > depth(b, q)) before[i].add(j)
+        else before[j].add(i)
+      }
+    }
+  let order: Face[] = [],
+    seen = new Set<number>()
+  function visit(i: number) {
+    if (seen.has(i)) return
+    seen.add(i)
+    before[i].forEach(visit)
+    order.push(faces[i])
+  }
+  faces
+    .map((f, i) => i)
+    .sort((i, j) => center(faces[i].v)[2] - center(faces[j].v)[2])
+    .forEach(visit)
+  return order
+}
+function camera(book: Work, step: number, angle: number) {
+  const { id, flat } = book
+  const castle = id === 'castle'
+  const a =
+      ((angle + (step === book.backStep ? 180 : 0) + (flat ? 0 : castle ? 22 : (book.az ?? 32))) *
+        Math.PI) /
+      180,
+    b = ((flat ? 90 : castle ? 21 : id === 'box' ? 34 : (book.el ?? 26)) * Math.PI) / 180
+  const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]
+  const project = ([x, y, z]: Vec) => [
+    (ca * x + sa * y) * 100,
+    (sa * sb * x - ca * sb * y - cb * z) * 100,
+    (sa * cb * x - ca * cb * y + sb * z) * 100,
+  ]
+  return { project, ca, sa, sb }
+}
+// Sliding a ball changes only the trail. Reuse the board and all tile instances.
+export function ballLayer(book: Work, angle: number, t: number) {
+  if (book.motion?.kind !== 'ball') return ''
+  return trace(book.motion.path, t, camera(book, 99, angle).project)
+}
+export function picture(book: Work, opts: View = {}) {
+  const makingPaper = !!opts.paper,
+    blackWhite = opts.paper === 'mono',
+    id = book.id,
+    flat = book.flat,
+    castle = id === 'castle'
+  const { step = 99, angle = 0, complete = false, shadow = true } = opts
+  const dyn = step === 99 ? book.motion : null,
+    t = opts.demo ?? dyn?.pose ?? 0
+  const all = dyn ? move(book.pieces, dyn, t) : book.pieces
+  const { project, ca, sa, sb } = camera(book, step, angle)
+  const faces = all
+    .map((f) => ({ ...f, box: [], v: f.p.map(project) }))
+    .filter((f) => Math.abs(det(f.v[0], f.v[1], f.v[2])) > 0.001)
+  const shown = faces.filter((f) => f.step <= step),
+    verts = (step === 99 ? faces : shown).flatMap((f) => f.v)
+  if (dyn?.path && !makingPaper) verts.push(...dyn.path.map(project))
+  if (dyn && dyn.kind !== 'ball' && !makingPaper)
+    for (const u of [0, 0.5, 1]) verts.push(...move(book.pieces, dyn, u).flatMap((f) => f.p.map(project)))
+  let xs = verts.map((p) => p[0]),
+    ys = verts.map((p) => p[1]),
+    x = Math.min(...xs),
+    y = Math.min(...ys),
+    w = Math.max(...xs) - x,
+    h = Math.max(...ys) - y
+  const pad = dyn?.path && !makingPaper ? 21 : 5
+  let draw = ''
+  if (shadow && !flat && !makingPaper) {
+    let ground = all
+      .flatMap((f) => f.p)
+      .filter((p) => p[2] <= 0.001)
+      .map(project)
+    const cx = ground.length ? center(ground)[0] : x + w / 2,
+      cy = ground.length ? center(ground)[1] : y + h - 8
+    const rx = ground.length ? Math.max(64, ...ground.map((p) => Math.abs(p[0] - cx))) + 0.17 * w : w / 2
+    const ry = ground.length ? Math.max(23, ...ground.map((p) => Math.abs(p[1] - cy))) + 15 : 19
+    draw +=
+      '<ellipse cx="' +
+      cx +
+      '" cy="' +
+      (cy + 4) +
+      '" rx="' +
+      rx +
+      '" ry="' +
+      ry +
+      '" fill="url(#shadow)"/>'
+    for (const face of all.filter((f) => f.p.every((v) => v[2] === 0))) {
+      const c = project(center(face.p))
+      draw +=
+        '<ellipse cx="' +
+        c[0] +
+        '" cy="' +
+        c[1] +
+        '" rx="97" ry="' +
+        sb * 97 +
+        '" fill="url(#shadow)" opacity=".52"/>'
+    }
+  }
+  for (const { color, v, step: i, mark } of flat ? shown : paintOrder(shown)) {
+    const old = i < step && step !== 99 && !complete,
+      n = v.length,
+      k = old ? 'old' : color
+    const [r, s, t] = [v[0], v[1], v[n - 1]],
+      u = s.map((e, j) => (e - r[j]) / 100),
+      q = t.map((e, j) => (e - r[j] - (n === 3 ? 50 * u[j] : 0)) / (n === 3 ? 100 * sqrt3 : 100))
+    const mat = [u[0], u[1], q[0], q[1], r[0], r[1]].map((c) => Math.round(c * 10000) / 10000).join(' ')
+    const pts = xy(v.map((p) => p.slice(0, 2)))
+    const inc = step !== 99 && !old && !complete
+    const edge = palette[k][1]
+    draw += '<g>'
+    if (!makingPaper)
+      draw +=
+        '<polygon points="' +
+        pts +
+        '" transform="translate(.4 ' +
+        (flat ? 2.8 : 1.45) +
+        ')" fill="' +
+        edge +
+        '" stroke="' +
+        edge +
+        '" stroke-width=".65" stroke-linejoin="round" opacity=".83"/>'
+    draw +=
+      '<use href="#' +
+      (makingPaper ? (blackWhite ? 'mono' : 'ink') : '') +
+      k +
+      n +
+      '" transform="matrix(' +
+      mat +
+      ')"/>'
+    if (mark && step === 99) {
+      const [kind, mx, my] = mark
+      draw +=
+        '<g transform="matrix(' +
+        mat +
+        ') translate(' +
+        mx * 100 +
+        ' ' +
+        my * 100 +
+        ') scale(1 -1)">' +
+        stamp(kind) +
+        '</g>'
+    }
+    if (inc)
+      draw +=
+        '<polygon points="' +
+        pts +
+        '" fill="none" stroke="#172946" stroke-width="2" stroke-linejoin="round"/>'
+    draw += '</g>'
+  }
+  if (step === 99 && book.labels)
+    for (const [kind, mx, my, sz] of book.labels) draw += stamp(kind, mx * 100, my * 100, sz)
+  if (dyn?.path && !makingPaper)
+    draw += opts.separatePath ? '<g class="trail"></g>' : trace(dyn.path, t, project)
+  if (castle && step === 0) {
+    const corners = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 1, 0],
+      [0, 1, 0],
+    ].map((t) => project(t).slice(0, 2))
+    const ax = project([0.5, 0.5, 0]).slice(0, 2),
+      d = sa * sb,
+      phi = (Math.atan2(d, ca) * 180) / Math.PI
+    const length = 35 * Math.hypot(ca, d)
+    draw +=
+      '<polygon points="' +
+      xy(corners) +
+      '" stroke="#72889d" fill="none" stroke-width="1.5" stroke-dasharray="5 4"/><g transform="translate(' +
+      coord(ax) +
+      ') rotate(' +
+      phi +
+      ')"><path d="M-' +
+      length +
+      ',0H' +
+      length +
+      'm-6-5 6 5-6 5M-' +
+      (length - 6) +
+      ' -5l-6 5 6 5" fill="none" stroke="#455f7d" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></g>'
+  }
+  if (id === 'fish' && (step === 99 || complete)) {
+    const [ex, ey] = project([0.34, 0.59, 0])
+    draw +=
+      '<g transform="translate(' +
+      ex +
+      ' ' +
+      ey +
+      ')"><circle r="14" fill="#b65219" opacity=".35"/><circle cy="-1" r="13.5" fill="white"/><circle r="9" cx="-2" cy="-1" fill="#182b49"/><circle cx="-5" cy="-4.5" r="3" fill="white"/></g>'
+  }
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
+    [x - pad, y - pad, w + pad * 2, h + pad * 2 + 3].map(round).join(' ') +
+    '" class="toy' +
+    (flat ? ' flat' : '') +
+    '" aria-hidden="true" overflow="visible" preserveAspectRatio="xMidYMid meet">' +
+    draw +
+    '</svg>'
+  )
+}
+
+function stamp(kind: string, x = 0, y = 0, s = 1) {
+  const eye =
+    '<circle fill="white" r="16" stroke="#202f48" stroke-width="1.7"/><circle r="11" cy="1"/><circle r="3.8" cx="-3" cy="-3" fill="white"/>'
+  const arc =
+    '<path d="M-14 0Q0 16 14 0" fill="none" stroke="#202f48" stroke-width="4" stroke-linecap="round"/>'
+  const half =
+    '<circle cx="-6" r="9"/><circle cx="-9" cy="-3" r="3" fill="white"/><path d="M15 14L30 9M15 21l15 3" stroke="#202f48" stroke-linecap="round" stroke-width="3.5"/>'
+  const beak =
+    '<path d="M-15-5L0 12 15-5Z" fill="#ff9925" stroke="#ab4b20" stroke-width="1.7" stroke-linejoin="round"/>'
+  const glyphs: Record<string, string> = {
+    eye,
+    arc,
+    beak,
+    nose: '<path d="M-10 0 Q-14-9 0-9 Q14-9 10 0L3 7Q0 11-3 7Z"/>',
+    face: '<circle r="7" cx="-34" cy="-5"/><circle r="7" cx="34" cy="-5"/><path d="M-7 0 0 7 7 0Z"/><path d="M-11 10Q-4 17 0 7Q4 17 11 10" fill="none" stroke="#202f48" stroke-width="3" stroke-linecap="round"/>',
+    left: half,
+    right: '<g transform="scale(-1 1)">' + half + '</g>',
+    bird:
+      '<g transform="translate(-34 -6) scale(.7)">' +
+      eye +
+      '</g><g transform="translate(34 -6) scale(.7)">' +
+      eye +
+      '</g><g transform="translate(0 9)">' +
+      beak +
+      '</g>',
+    smile:
+      '<circle r="6" cx="-20" cy="-10"/><circle r="6" cx="20" cy="-10"/><g transform="translate(0 5)">' +
+      arc +
+      '</g>',
+    wheel:
+      '<circle r="32" stroke="#385477" stroke-width="2"/><circle r="18" fill="#e5f4fc"/><circle r="9" fill="#647da0"/>',
+    port: '<circle r="29" fill="#286199" stroke="white" stroke-width="6"/><path d="M-17-3Q-13-15 0-16" stroke="#bce8fe" stroke-width="6" stroke-linecap="round" fill="none"/>',
+    petal: '<circle r="10" fill="#fb6a50" stroke="white" stroke-width="3"/>',
+  }
+  return `<g transform="translate(${round(x)} ${round(y)}) scale(${s})" fill="#182d48">${glyphs[kind]}</g>`
+}
+function printTiles(c: string, n: number, mono: boolean) {
+  const old = c === 'old'
+  const v = points(n),
+    m = center(v),
+    [body, dark, light] = mono
+      ? old
+        ? ['#eee', '#a4a4a4', '#fafafa']
+        : ['#bcbcbc', '#1e1e1e', '#dbdbdb']
+      : palette[c]
+  const pts = (d: number) => xy(v.map((a) => mix(a, m, d)))
+  const square = n === 4
+  let vtx = (d: number) => v.map((a) => mix(a, m, d))
+  let lines = vtx(square ? 0.22 : 0.33)
+    .map((p) => 'M' + coord(p) + 'L' + coord(m))
+    .join('')
+  let bars = ''
+  for (let i = 0; i < n; i++) {
+    const a = vtx(square ? 0.1 : 0.16)[i],
+      b = vtx(square ? 0.1 : 0.16)[(i + 1) % n]
+    for (const k of [0.15, 0.65]) bars += 'M' + coord(mix(a, b, k)) + 'L' + coord(mix(a, b, k + 0.19))
+  }
+  return `<g id="${mono ? 'mono' : 'ink'}${c + n}"><polygon points="${pts(0.03)}" fill="${light}" stroke="${dark}" stroke-width="3" stroke-linejoin="round"/><polygon points="${pts(square ? 0.21 : 0.32)}" fill="${body}" stroke="${dark}" stroke-width="1.7"/><path d="${lines}" stroke="${light}" stroke-width="1.1"/><path d="${bars}" stroke="${old ? dark : mono ? '#424242' : '#304055'}" stroke-width="4.2" stroke-linecap="round"/></g>`
+}
+function trace(path: Vec[], value: number, project: (p: Vec) => Vec) {
+  const pts = path.map((p) => project(p).slice(0, 2))
+  const lengths = path.slice(1).map((p, i) => Math.hypot(...p.map((c, k) => c - path[i][k])))
+  let left = value * lengths.reduce((a, v) => a + v, 0),
+    walked = [pts[0]]
+  for (let i = 0; i < lengths.length; i++) {
+    let d = lengths[i]
+    walked.push(mix(pts[i], pts[i + 1], Math.min(1, left / d)))
+    if (left <= d) break
+    left -= d
+  }
+  const q = coord(walked[walked.length - 1])
+  return `<g fill="none" stroke-linejoin="round" stroke-linecap="round"><polyline points="${xy(walked)}" stroke="white" stroke-width="10"/><polyline points="${xy(walked)}" stroke="#293e64" stroke-width="5" stroke-dasharray="9 10"/><g transform="translate(${q})"><circle r="18" fill="#fff" stroke="#233455" stroke-width="3"/><circle r="13" fill="#ff6843"/><circle r="4" cx="-5" cy="-4" fill="#ffefb6"/></g></g>`
+}
