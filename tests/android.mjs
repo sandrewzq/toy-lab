@@ -6,6 +6,8 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 const serial = process.env.ANDROID_SERIAL
 assert(/^emulator-\d+$/.test(serial || ''), 'Set ANDROID_SERIAL to a dedicated emulator')
+const phone = process.argv.includes('--phone')
+const output = phone ? 'reports/android-phone' : 'reports/android'
 const id = 'cn.home.toylab.debug'
 const adb = (...args) =>
   execFileSync('adb', ['-s', serial, ...args], {
@@ -18,6 +20,8 @@ const result = {
   device: serial,
   api: shell('getprop', 'ro.build.version.sdk'),
   airplane: shell('cmd', 'connectivity', 'airplane-mode'),
+  version: shell('dumpsys', 'package', id).match(/versionName=(\S+)/)?.[1],
+  views: {},
   checks: [],
 }
 const check = (name, ok) => {
@@ -86,11 +90,47 @@ async function tap(s) {
 const shot = async (name) => {
   await delay(400)
   writeFileSync(
-    'reports/android-' + name + '.png',
+    output + '-' + name + '.png',
     execFileSync('adb', ['-s', serial, 'exec-out', 'screencap', '-p'], {
       timeout: 10000,
       maxBuffer: 10e6,
     }),
+  )
+}
+async function drag(selector, from, to) {
+  const args = await read(`(() => {
+    const r = ${el(selector)}.getBoundingClientRect()
+    const y = r.top+r.height/2
+    return [r.x+r.width*${from}, y, r.x+r.width*${to}, y].map(n=>String(Math.round(n*devicePixelRatio)))
+  })()`)
+  shell('input', 'swipe', ...args, '250')
+  await delay(280)
+}
+async function rotate(portrait) {
+  shell('wm', 'user-rotation', 'lock', portrait === phone ? '0' : '1')
+  await until(portrait ? 'innerWidth<innerHeight' : 'innerWidth>innerHeight')
+  await delay(450)
+}
+async function verifyLayout() {
+  const m = await read(`(() => {
+    const drawing=document.querySelector('.canvas .drawing').getBoundingClientRect()
+    const guide=document.querySelector('.guide').getBoundingClientRect()
+    const text=document.querySelector('.instruction')
+    const targets=[...document.querySelectorAll('.guide button')].every(b=>{
+      const r=b.getBoundingClientRect()
+      return r.width>=47.9 && r.height>=47.9 && r.left>=guide.left-1 && r.top>=guide.top-1 &&
+        r.right<=guide.right+1 && r.bottom<=guide.bottom+1 &&
+        b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))
+    })
+    return {width:innerWidth,height:innerHeight,dpr:devicePixelRatio, safeArea:getComputedStyle(document.getElementById('app')).padding,
+      drawing:[Math.round(drawing.width), Math.round(drawing.height)],targets,
+      fits:text.scrollHeight<=text.clientHeight+1 && text.scrollWidth<=text.clientWidth+1}
+  })()`)
+  const orientation = m.width > m.height ? 'landscape' : 'portrait'
+  result.views[orientation] = m
+  check(
+    (orientation === 'portrait' ? '竖屏' : '横屏') + '图形、文字与按钮可见',
+    m.targets && m.fits && m.drawing[0] > 210 && m.drawing[1] > 145,
   )
 }
 async function start() {
@@ -117,27 +157,46 @@ const back = async () => {
   shell('input', 'keyevent', '4')
   await delay(400)
 }
+const originalRotation = shell('wm', 'user-rotation').split(/\s+/)
 try {
+  shell('wm', 'user-rotation', 'lock', '0')
   const pid = await start()
   check(
     '首页 80 件，详情和图纸未创建',
     await read('document.querySelectorAll(".card").length===80&&!document.querySelector(".toy,#paper")'),
   )
-  await shot('landscape')
+  await shot(phone ? 'home' : 'landscape')
   await tap('[data-test=hero]')
   await wait('.detail')
+  await shot('detail')
   await tap('.detail .heart')
   await tap('[data-test=start]')
   await wait('.guide')
   check('跟搭保持亮屏', hold())
   await tap('[data-test=turn]')
   check('转面保持步数', (await text('.number')) === '1')
-  shell('input', 'swipe', '740', '360', '210', '360', '250')
+  await drag('.canvas', 0.84, 0.16)
   await until(el('.number') + '.innerText==="2"')
   await tap('[data-test=next]')
   await tap('[data-test=next]')
   check('左滑和连续翻步', (await text('.number')) === '4')
-  await shot('guide')
+  await verifyLayout()
+  await shot(phone ? 'portrait' : 'guide')
+  await tap('[data-test=turn]')
+  await tap('[aria-label=放大]')
+  await rotate(!phone)
+  check(
+    '放大时旋转保留视角和步骤',
+    await read(
+      '!!document.querySelector(".zoom") && document.querySelector("[data-test=turn]").textContent.includes("90°") && document.querySelector(".number").innerText==="4"',
+    ),
+  )
+  await tap('[aria-label=缩小]')
+  await verifyLayout()
+  await shot(phone ? 'landscape' : 'portrait')
+  await drag('.canvas', 0.14, 0.86)
+  check('换方向后右滑回到上一步', (await text('.number')) === '3')
+  await tap('[data-test=next]')
   await back()
   await wait('.detail')
   check('系统返回退出跟搭并解除亮屏', !hold())
@@ -152,12 +211,8 @@ try {
   await tap('[data-test=hero]')
   await wait('.number')
   check('继续搭回到第 4 步', (await text('.number')) === '4')
-  shell('wm', 'user-rotation', 'lock', '1')
-  await until('innerWidth<innerHeight')
-  await shot('portrait')
-  check('旋转平板后进度保持', (await text('.number')) === '4')
-  shell('wm', 'user-rotation', 'lock', '0')
-  await until('innerWidth>innerHeight')
+  await rotate(phone)
+  check('旋转设备后进度保持', (await text('.number')) === '4' && hold())
   for (let i = 0; i < 6; i++) await tap('[data-test=next]')
   await wait('.detail')
   await back()
@@ -166,19 +221,24 @@ try {
   await tap('[data-id=treasure] .cardLink')
   await wait('.motion input')
   const before = await read(el('.cover .drawing') + '.innerHTML')
-  const [x, y] = await read(
-    '(()=>{const r=' +
-      el('.motion input') +
-      '.getBoundingClientRect();return [Math.round(r.left),Math.round(r.top+r.height/2)]})()',
-  )
-  shell('input', 'swipe', String(x + 22), String(y), String(x + 95), String(y), '220')
-  await delay(400)
+  await drag('.motion input', 0.18, 0.82)
   check(
     '拖动机关更新画面且不翻步',
     (await read(el('.cover .drawing') + '.innerHTML')) !== before && !(await read('!!' + el('.guide'))),
   )
   await shot('motion')
+  const value = await read(el('.motion input') + '.value')
+  await rotate(!phone)
+  check('换方向后保留机关位置', (await read(el('.motion input') + '.value')) === value)
   await back()
+  await wait('.grid')
+  check(
+    '横竖切换后返回刚才打开的卡片',
+    await read(
+      '(()=>{const r=document.querySelector("[data-id=treasure]").getBoundingClientRect();return r.bottom>0 && r.top<innerHeight})()',
+    ),
+  )
+  await rotate(phone)
   await tap('[data-id=castle] .cardLink')
   await tap('[aria-label=打印本篇]')
   await tap('[data-test=print]')
@@ -193,14 +253,63 @@ try {
   await back()
   await wait('.detail')
   check('退出打印释放图纸', await read('!document.querySelector("#paper")'))
+  await back()
+  await wait('.grid')
+  const library = await read(`(async () => {
+    const cards=[...document.querySelectorAll('.card')]
+    const totals={works:0,images:0,steps:0,pieces:0}
+    for(let i=0;i<cards.length;i+=8){
+      await Promise.all(cards.slice(i,i+8).map(async card=>{
+        const photo = new Image()
+        photo.src = card.querySelector('.art img').src
+        const json=await fetch('/content/magnets/works/'+card.dataset.id+'.json')
+        const work=await json.json()
+        await photo.decode()
+        if(photo.naturalWidth) totals.images++
+        if(work.id===card.dataset.id) totals.works++
+        totals.steps+=work.steps.length
+        totals.pieces+=work.pieces.length
+      }))
+    }
+    return totals
+  })()`)
+  check(
+    '全库作品和缩略图离线可读',
+    library.works === 80 && library.images === 80 && library.steps === 436 && library.pieces === 1646,
+  )
+  writeFileSync(output + '-library.json', JSON.stringify(library))
+  const poses = []
+  for (const name of ['slide', 'track', 'goal', 'maze', 'treasure', 'fold', 'lift']) {
+    await read(el('[data-id=' + name + '] .cardLink') + '.click()')
+    await wait('.motion input')
+    const distinct = await read(`(async()=>{
+      const slider = document.querySelector('.motion input')
+      const states=new Set()
+      for(const value of [0,50,100]){
+        slider.value=value
+        slider.dispatchEvent(new Event('input'))
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+        states.add(document.querySelector('.cover .drawing').innerHTML)
+      }
+      return states.size
+    })()`)
+    poses.push([name, distinct])
+    await back()
+    await wait('.grid')
+  }
+  check(
+    '7 个机关各显示三个不同位置',
+    poses.every(([, n]) => n === 3),
+  )
+  writeFileSync(output + '-motions.json', JSON.stringify(poses))
   check(
     '所有资源均来自安装包',
     await read(
       'performance.getEntriesByType("resource").every(r=>new URL(r.name).origin===location.origin)',
     ),
   )
-  writeFileSync('reports/android.json', JSON.stringify(result, null, 2))
+  writeFileSync(output + '.json', JSON.stringify(result, null, 2))
 } finally {
   forwardOff()
-  shell('wm', 'user-rotation', 'free')
+  shell('wm', 'user-rotation', ...originalRotation)
 }

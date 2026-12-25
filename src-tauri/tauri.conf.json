@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "玩具实验室",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "cn.home.toylab",
   "build": {
     "frontendDist": "../dist",

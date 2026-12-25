@@ -24,6 +24,11 @@ const emit = defineEmits<{ open: [item: Card, go?: boolean]; refine: []; results
 const k = (b: Card) => key(props.pack, b)
 const liked = (b: Card) => !!value(k(b), 'favorite')
 const series = ref<HTMLElement>()
+const grid = ref<HTMLElement>()
+let resize: ResizeObserver | undefined
+let remembered: HTMLElement | undefined
+let scrollTimer = 0
+let gridWidth = 0
 
 const showUp = ref(false)
 const resume = computed(
@@ -50,25 +55,48 @@ const limits = computed(() =>
 function reset() {
   Object.assign(props.filter, emptyFilters())
 }
+function rememberRow() {
+  // Look up just one visible card once scrolling settles, outside the scroll frame.
+  remembered = undefined
+  if (!scrollY || !grid.value || document.querySelector('dialog[open]')) return
+  const rect = grid.value.getBoundingClientRect()
+  const x = rect.left + rect.width * 0.16
+  for (const y of [innerHeight / 2, innerHeight / 2 + 32]) {
+    remembered = document.elementFromPoint(x, y)?.closest<HTMLElement>('.card') ?? undefined
+    if (remembered) break
+  }
+}
 function scroll() {
   showUp.value = window.scrollY > 820
+  clearTimeout(scrollTimer)
+  scrollTimer = window.setTimeout(rememberRow, 100)
+}
+function reflow() {
+  if (!grid.value || !series.value || gridWidth === grid.value.clientWidth) return
+  gridWidth = grid.value.clientWidth
+  const chosen = series.value.querySelector<HTMLElement>('[aria-pressed=true]')
+  if (chosen && props.filter.cat >= 0) reveal(chosen, 'auto')
+  if (remembered?.isConnected) remembered.scrollIntoView({ block: 'center' })
 }
 function top() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 function pickSeries(i: number, e: MouseEvent) {
   props.filter.cat = i
-  const btn = e.currentTarget as HTMLElement
+  reveal(e.currentTarget as HTMLElement, 'smooth')
+}
+function reveal(btn: HTMLElement, behavior: ScrollBehavior) {
   const rail = series.value!
   if (
     btn.offsetLeft < rail.scrollLeft ||
     btn.offsetLeft + btn.offsetWidth > rail.scrollLeft + rail.offsetWidth
   )
-    rail.scrollTo({ left: btn.offsetLeft - 12, behavior: 'smooth' })
+    rail.scrollTo({ left: btn.offsetLeft - 12, behavior })
 }
-function open(b: Card, go = false) {
+function open(b: Card, go = false, fromHero = false) {
   props.filter.y = scrollY
   props.filter.x = series.value?.scrollLeft || 0
+  props.filter.origin = fromHero ? undefined : { id: b.id, width: gridWidth }
   emit('results', available.value)
   emit('open', b, go)
 }
@@ -76,13 +104,23 @@ function open(b: Card, go = false) {
 defineExpose({ available })
 onMounted(async () => {
   await nextTick()
-  if (!series.value) return
-  if (series.value) series.value.scrollLeft = props.filter.x
+  if (!series.value || !grid.value) return
+  series.value.scrollLeft = props.filter.x
   window.scrollTo(0, props.filter.y)
+  const origin = props.filter.origin
+  if (origin && origin.width !== grid.value.clientWidth)
+    remembered = grid.value.querySelector<HTMLElement>(`[data-id="${origin.id}"]`) ?? undefined
+  reflow()
+  resize = new ResizeObserver(reflow)
+  resize.observe(grid.value)
   scroll()
   window.addEventListener('scroll', scroll, { passive: true })
 })
-onBeforeUnmount(() => window.removeEventListener('scroll', scroll))
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', scroll)
+  clearTimeout(scrollTimer)
+  resize?.disconnect()
+})
 </script>
 <script lang="ts">
 export interface Filters {
@@ -94,9 +132,10 @@ export interface Filters {
   list: string
   x: number
   y: number
+  origin?: { id: string; width: number }
 }
 export function emptyFilters(): Filters {
-  return { q: '', level: 0, limits: [], cat: -1, type: 0, list: '', x: 0, y: 0 }
+  return { q: '', level: 0, limits: [], cat: -1, type: 0, list: '', x: 0, y: 0, origin: undefined }
 }
 export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done: boolean) {
   const text = [b.name, b.keywords, b.id, p.series[b.cat], b.flat ? '平面' : '立体', levels[b.level]]
@@ -129,15 +168,15 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
       <h1>{{ feature.name }}</h1>
       <p v-if="feature.desc">{{ feature.desc }}</p>
       <div class="stats">
-        <span :class="'rank rank' + feature.level">{{ levels[feature.level] }}</span
-        ><span>{{ sum(feature.needs) }} {{ pack.unit }}</span
+        <span :class="'rank rank' + feature.level">{{ levels[feature.level] }}</span><span
+          >{{ sum(feature.needs) }} {{ pack.unit }}</span
         ><span>{{ feature.length }} 步</span>
       </div>
-      <button class="primary" data-test="hero" @click="open(feature, !!resume)">
+      <button class="primary" data-test="hero" @click="open(feature, !!resume, true)">
         {{ resume ? '继续搭' : '开始拼搭' }} <ArrowRight />
       </button>
     </div>
-    <div class="landscape" @click="open(feature, !!resume)">
+    <div class="landscape" @click="open(feature, !!resume, true)">
       <img class="sky" src="/scene.svg" alt="" />
       <img class="heroToy" :alt="feature.name" fetchpriority="high" :src="photo(feature)" />
     </div>
@@ -186,7 +225,7 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
     <div v-if="limits.length || filter.list" class="applied">
       {{ limits.join(' · ') }} <button @click="reset"><RotateCcw :size="16" />全部作品</button>
     </div>
-    <div class="grid">
+    <div class="grid" ref="grid">
       <article
         v-for="b of available"
         :key="b.id"

@@ -19,6 +19,7 @@ import PrintBook from './PrintBook.vue'
 import { levels, type Catalog, type Card, type Work } from './types'
 import { catalogs, fetchWork, key } from './library'
 import { value, change, warning } from './progress'
+import { version } from '../package.json'
 const packKey = 'toy-lab:activePack'
 const packs = shallowRef<Catalog[]>([])
 const chosen = ref(localStorage.getItem(packKey) || 'magnets')
@@ -216,7 +217,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <main class="wrap">
-    <header v-if="step < 0">
+    <header v-if="step < 0" :class="{ workHeader: !!card }">
       <button class="brand" @click="list('')"><img src="/logo.svg" alt="" />玩具实验室</button>
       <button class="toyPicker" v-if="pack && !card" @click="packs.length > 1 ? show('packs') : list('')">
         <Layers :size="19" />{{ pack.name }}<ChevronDown v-if="packs.length > 1" :size="17" />
@@ -361,13 +362,13 @@ onBeforeUnmount(() => {
           </div>
           <h3>跟搭与打印</h3>
           <p>
-            跟搭时屏幕保持常亮。离开跟搭后，恢复平板的休眠设置。打印时可勾选作品，选择 A4 纸张或保存为
+            跟搭时屏幕保持常亮。离开跟搭后，恢复设备的休眠设置。打印时可勾选作品，选择 A4 纸张或保存为
             PDF。
           </p>
           <p class="tip">
             收藏、完成记录和上次步骤只存放在这台设备上。卸载应用或清除数据会移除这些记录。
           </p>
-          <small>玩具实验室 1.0.0 · {{ pack.title }} v{{ pack.version }}</small>
+          <small>玩具实验室 {{ version }} · {{ pack.title }} v{{ pack.version }}</small>
         </template>
       </section>
       <div v-if="modal === 'packs'" class="packList">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onBeforeUnmount, onMounted } from 'vue'
+import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue'
 import {
   ArrowLeft,
   ArrowRight,
@@ -56,15 +56,21 @@ function slide(e: Event) {
   cancelAnimationFrame(frame)
   frame = requestAnimationFrame(() => (demo.value = next))
 }
-watch(zoom, async (active) => {
-  await nextTick()
-  const el = stage.value
-  if (el)
-    el.scrollTo(
-      active ? (el.scrollWidth - el.clientWidth) / 2 : 0,
-      active ? (el.scrollHeight - el.clientHeight) / 2 : 0,
+watch(
+  zoom,
+  (active, _, cleanup) => {
+    const el = stage.value
+    if (!el) return
+    if (!active) return el.scrollTo(0, 0)
+    // The old pixel offsets point to a different part of the drawing after rotation.
+    const observer = new ResizeObserver(() =>
+      el.scrollTo((el.scrollWidth - el.clientWidth) / 2, (el.scrollHeight - el.clientHeight) / 2),
     )
-})
+    observer.observe(el)
+    cleanup(() => observer.disconnect())
+  },
+  { flush: 'post' },
+)
 function turn() {
   angle.value = (angle.value + 90) % 360
 }
@@ -216,6 +222,14 @@ onBeforeUnmount(() => {
         <i v-for="(_, i) in work.steps" :key="i" :class="{ passed: step >= i }"></i>
       </div>
       <b>{{ end ? '完成' : step + 1 + ' / ' + work.steps.length }}</b>
+      <div class="controls">
+        <button v-if="turning" @click="turn" data-test="turn" aria-label="转个面">
+          <Rotate3D /><span>{{ angle ? angle + '°' : '转个面' }}</span>
+        </button>
+        <button @click="zoom = !zoom" :aria-label="zoom ? '缩小' : '放大'">
+          <ZoomOut v-if="zoom" /><ZoomIn v-else />
+        </button>
+      </div>
     </div>
     <div
       class="lesson"
@@ -226,14 +240,6 @@ onBeforeUnmount(() => {
       <div class="canvas">
         <div class="stage" ref="stage" :class="{ zoom }">
           <Artwork :work="work" :view="view" :demo="demo" />
-        </div>
-        <div class="controls">
-          <button v-if="turning" @click="turn" data-test="turn">
-            <Rotate3D />{{ angle ? angle + '°' : '转个面' }}
-          </button>
-          <button @click="zoom = !zoom" :aria-label="zoom ? '缩小' : '放大'">
-            <ZoomOut v-if="zoom" /><ZoomIn v-else />
-          </button>
         </div>
       </div>
       <div v-if="!end" class="instruction">
