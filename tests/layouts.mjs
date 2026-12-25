@@ -37,16 +37,20 @@ async function inspect() {
     const entry = (failures[name] ??= { count: 0, first: work + ' / ' + step })
     entry.count++
   }
-  const wait = async (selector) => {
+  const wait = async (selector, card) => {
+    // While the next work is read, the previous detail intentionally stays visible.
+    const ready = () =>
+      q(selector) &&
+      (!card || (location.hash.endsWith('/' + card.id) && q('.detail h1')?.textContent === card.name))
     await Promise.resolve()
-    if (q(selector)) return
+    if (ready()) return
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         observer.disconnect()
-        reject(new Error(selector + ' timeout'))
+        reject(new Error(selector + ' ' + (card?.id || '') + ' timeout on ' + location.hash))
       }, 4000)
       const observer = new MutationObserver(() => {
-        if (!q(selector)) return
+        if (!ready()) return
         clearTimeout(timer)
         observer.disconnect()
         resolve()
@@ -74,8 +78,12 @@ async function inspect() {
   }
   const bounds = () => check(document.documentElement.scrollWidth <= view[0] + 1, 'page width')
   await wait('.card')
-  const count = all('.card').length
-  check(count === 80, 'catalog')
+  const cards = all('.card').map((card) => ({
+    id: card.dataset.id,
+    name: card.querySelector('strong').textContent,
+  }))
+  const count = cards.length
+  check(count === 80 && new Set(cards.map((c) => c.id)).size === 80, 'catalog')
   touch('header button')
   touch('.hero .primary')
   touch('.tools button', false)
@@ -98,7 +106,7 @@ async function inspect() {
     minWidth = Infinity,
     minSlider = Infinity
   for (let i = 0; i < count; i++) {
-    await wait('.detail')
+    await wait('.detail', cards[i])
     work = location.hash.split('/').pop()
     step = 0
     bounds()

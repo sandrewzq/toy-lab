@@ -21,7 +21,26 @@ export async function catalogs() {
     }),
   )
 }
-export async function fetchWork(p: Catalog, c: Card) {
+const recent = new WeakMap<Catalog, Map<string, Promise<Work>>>()
+export function fetchWork(p: Catalog, c: Card) {
+  let cache = recent.get(p)
+  if (!cache) {
+    cache = new Map()
+    recent.set(p, cache)
+  }
+  let entry = cache.get(c.id)
+  if (entry) cache.delete(c.id)
+  else {
+    entry = readWork(p, c)
+    entry.catch(() => {
+      if (cache.get(c.id) === entry) cache.delete(c.id)
+    })
+  }
+  cache.set(c.id, entry)
+  if (cache.size > 8) cache.delete(cache.keys().next().value!)
+  return entry
+}
+async function readWork(p: Catalog, c: Card) {
   const w = await read<Work>(prefix(p) + 'works/' + c.id + '.json')
   validateWork(p, w, c.number - 1)
   if (c.length !== w.steps.length || c.name !== w.name || String(c.needs) !== String(w.needs))

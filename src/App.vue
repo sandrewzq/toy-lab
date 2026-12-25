@@ -18,6 +18,7 @@ import Viewer from './Viewer.vue'
 import PrintBook from './PrintBook.vue'
 import { levels, type Catalog, type Card, type Work } from './types'
 import { catalogs, fetchWork, key } from './library'
+import { defs, screenDefs } from './renderers/magnets'
 import { value, change, warning } from './progress'
 import { version } from '../package.json'
 const packKey = 'toy-lab:activePack'
@@ -28,7 +29,17 @@ const filter = reactive(emptyFilters())
 const gallery = ref<InstanceType<typeof Gallery>>()
 const card = shallowRef<Card>()
 const work = shallowRef<Work>()
+const tileBank = shallowRef('')
+let tileRequest: Promise<string> | undefined
+// Local SVG <use> instances otherwise trigger repeated WebView resource reads during a drag.
+function loadTiles() {
+  return (tileRequest ??= fetch('/tiles.json')
+    .then((response) => response.json())
+    .then(screenDefs)
+    .catch(() => defs()))
+}
 const step = ref(-1)
+let lastGuideStep = 0
 const scopeItems = shallowRef<Card[]>([])
 const activeScope = computed(() => (scopeItems.value.length > 1 ? scopeItems.value : pack.value.items))
 const idx = computed(() => activeScope.value.findIndex((x) => x.id === card.value?.id))
@@ -50,8 +61,8 @@ const titles: Record<string, string> = {
   print: '打印图纸',
   packs: '选择玩具',
 }
-let seq = 0,
-  noticeTimer = 0
+let pending: symbol | undefined
+let noticeTimer = 0
 function notify(msg: string) {
   toast.value = msg
   clearTimeout(noticeTimer)
@@ -64,6 +75,7 @@ watch(warning, (v) => {
   }
 })
 async function show(name: string) {
+  pending = undefined
   if (name === 'filter') {
     limits.value = pack.value.materials.map((_, i) => filter.limits[i] ?? '')
     level.value = filter.level
@@ -93,6 +105,7 @@ function filterApply() {
   close()
 }
 function switchPack(id: string) {
+  pending = undefined
   chosen.value = id
   localStorage.setItem(packKey, id)
   Object.assign(filter, emptyFilters())
@@ -100,6 +113,7 @@ function switchPack(id: string) {
   window.scrollTo(0, 0)
 }
 function list(s: string) {
+  pending = undefined
   const next = filter.list === s ? '' : s
   Object.assign(filter, emptyFilters(), { list: next })
   if (card.value) {
@@ -111,7 +125,6 @@ function list(s: string) {
   })
 }
 function home() {
-  seq++
   card.value = undefined
   work.value = undefined
   step.value = -1
@@ -119,9 +132,10 @@ function home() {
   error.value = ''
 }
 function pop() {
+  pending = undefined
   if (modal.value) close()
-  if (location.hash.startsWith('#/guide') && work.value) {
-    step.value = Math.min(history.state?.step || 0, work.value.steps.length)
+  if (work.value && location.hash === '#/guide/' + currentKey.value) {
+    step.value = lastGuideStep
     return
   }
   if (location.hash.startsWith('#/work') && card.value) {
@@ -131,6 +145,10 @@ function pop() {
   home()
 }
 function back() {
+  if (pending) {
+    pending = undefined
+    return true
+  }
   if (modal.value) {
     close()
     return true
@@ -153,34 +171,38 @@ function keys(e: KeyboardEvent) {
 }
 function guide(n: number) {
   if (!work.value || n < 0 || n > work.value.steps.length) return
-  if (step.value < 0) history.pushState({ step: n }, '', '#/guide/' + currentKey.value)
-  else history.replaceState({ step: n }, '', '#/guide/' + currentKey.value)
+  pending = undefined
+  // A guide is one history entry. Replacing state on every step can throttle Android Back.
+  if (step.value < 0) {
+    history.pushState(null, '', '#/guide/' + currentKey.value)
+    window.scrollTo(0, 0)
+  }
+  lastGuideStep = n
   step.value = n
   if (n < work.value.steps.length) change(currentKey.value, 'step', n)
-  window.scrollTo(0, 0)
 }
 async function open(b: Card, go = false) {
-  const task = ++seq
-  const k = key(pack.value, b)
+  const task = Symbol()
+  pending = task
+  const source = pack.value
+  const k = key(source, b)
+  // Leave the current screen intact while the offline JSON is being read.
+  const [result, bank] = await Promise.all([
+    fetchWork(source, b).catch(() => undefined),
+    source.renderer === 'magnets' && !tileBank.value ? loadTiles() : undefined,
+  ])
+  if (task !== pending) return
+  pending = undefined
   if (!card.value) history.pushState(null, '', '#/work/' + k)
   else history.replaceState(null, '', '#/work/' + k)
   step.value = -1
+  lastGuideStep = 0
   card.value = b
-  work.value = undefined
-  loading.value = true
-  error.value = ''
-  await nextTick()
-  window.scrollTo(0, 0)
-  try {
-    const result = await fetchWork(pack.value, b)
-    if (task !== seq) return
-    work.value = result
-    if (go) guide(Math.min(value(k, 'step'), result.steps.length - 1))
-  } catch {
-    if (task === seq) error.value = '本机无法读取这个作品，请重试。'
-  } finally {
-    if (task === seq) loading.value = false
-  }
+  work.value = result
+  error.value = result ? '' : '本机无法读取这个作品，请重试。'
+  if (result && bank) tileBank.value = bank
+  if (go && result) guide(Math.min(value(k, 'step'), result.steps.length - 1))
+  else window.scrollTo(0, 0)
 }
 function adjacent(n: number) {
   const items = activeScope.value
@@ -208,7 +230,7 @@ onMounted(() => {
   void boot()
 })
 onBeforeUnmount(() => {
-  seq++
+  pending = undefined
   clearTimeout(noticeTimer)
   window.removeEventListener('popstate', pop)
   window.removeEventListener('keydown', keys)
@@ -216,6 +238,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
+  <div v-if="tileBank" aria-hidden="true" @error.capture.once="tileBank = defs()" v-html="tileBank"></div>
   <main class="wrap">
     <header v-if="step < 0" :class="{ workHeader: !!card }">
       <button class="brand" @click="list('')"><img src="/logo.svg" alt="" />玩具实验室</button>
@@ -261,7 +284,7 @@ onBeforeUnmount(() => {
         ><button class="primary" @click="card ? open(card) : retry()"><RotateCw />重试</button>
       </div>
     </div>
-    <template v-else-if="pack">
+    <template v-if="pack">
       <Viewer
         v-if="card && work"
         :key="currentKey"
@@ -278,7 +301,7 @@ onBeforeUnmount(() => {
         @adjacent="adjacent"
       />
       <Gallery
-        v-else
+        :active="!card"
         ref="gallery"
         :key="pack.id"
         :filter="filter"

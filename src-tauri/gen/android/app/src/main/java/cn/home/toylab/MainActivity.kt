@@ -78,7 +78,10 @@ class MainActivity : TauriActivity() {
         super.onWebViewHistoryChanged(webView)
         webView.evaluateJavascript("location.hash.startsWith('#/guide/')") { active ->
             val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-            if (active == "true") window.addFlags(flag) else window.clearFlags(flag)
+            val keepAwake = active == "true"
+            val wasAwake = (window.attributes.flags and flag) != 0
+            if (keepAwake == wasAwake) return@evaluateJavascript
+            if (keepAwake) window.addFlags(flag) else window.clearFlags(flag)
         }
     }
 }

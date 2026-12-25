@@ -48,7 +48,7 @@ const center = (a: Vec[]) =>
     a[0].map(() => 0),
   )
 const mix = (a: Vec, b: Vec, s: number) => a.map((n, i) => n + (b[i] - n) * s)
-function plastic(name: string, n: number) {
+export function plastic(name: string, n: number) {
   const [tint, dark, light, core] = palette[name],
     id = name + n,
     v = points(n),
@@ -167,6 +167,26 @@ function plastic(name: string, n: number) {
   }
   return svg + '</g>'
 }
+export const tiles = Object.keys(palette).flatMap((color) =>
+  [3, 4].map((sides) => ({ color, sides, id: color + sides })),
+)
+export const tileBounds = { start: -2, size: 104 }
+const shadowGradient =
+  '<radialGradient id="shadow"><stop stop-color="#193358" stop-opacity=".27"/><stop offset=".66" stop-color="#244478" stop-opacity=".105"/><stop offset="1" stop-color="#193358" stop-opacity="0"/></radialGradient>'
+
+// Screen instances share one small bitmap per combination of shape and color.
+// Projection, depth ordering, edge highlighting, marks and print output remain vector-based.
+export function screenDefs(textures: Record<string, string>) {
+  const { start, size } = tileBounds
+  const images = tiles
+    .map(({ id }) => {
+      const data = textures[id]
+      if (typeof data !== 'string' || !/^[a-zA-Z0-9+/]+={0,2}$/.test(data)) throw Error('无效纹理')
+      return `<image id="${id}" x="${start}" y="${start}" width="${size}" height="${size}" href="data:image/webp;base64,${data}"/>`
+    })
+    .join('')
+  return `<svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden"><defs>${images}${shadowGradient}</defs></svg>`
+}
 export function defs(mode: 'screen' | 'ink' | 'mono' = 'screen') {
   return (
     '<svg class="stock" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden"><defs>' +
@@ -177,7 +197,8 @@ export function defs(mode: 'screen' | 'ink' | 'mono' = 'screen') {
           : [3, 4].map((n) => printTiles(c, n, mode === 'mono')).join(''),
       )
       .join('') +
-    '<radialGradient id="shadow"><stop stop-color="#193358" stop-opacity=".27"/><stop offset=".66" stop-color="#244478" stop-opacity=".105"/><stop offset="1" stop-color="#193358" stop-opacity="0"/></radialGradient></defs></svg>'
+    shadowGradient +
+    '</defs></svg>'
   )
 }
 const det = (a: Vec, b: Vec, c: Vec) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])

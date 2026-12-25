@@ -20,12 +20,12 @@ onMounted(() => {
 onBeforeUnmount(() => observer?.disconnect())
 </script>
 <template>
-  <button class="preview" :aria-label="'放大第 ' + (index + 1) + ' 步'" ref="element">
+  <button class="preview" :aria-label="'放大第 ' + (index + 1) + ' 步'">
     <span class="caption"
       ><b>{{ index + 1 }}</b
       >{{ work.steps[index][0] }}<ZoomIn
     /></span>
-    <div class="diagram">
+    <div class="diagram" ref="element">
       <Artwork v-if="visible" :work="work" :view="{ step: index, shadow: false }" />
     </div>
     <Materials :pack="pack" :counts="work.added[index]" />

@@ -32,6 +32,7 @@ await run(async (browser, url) => {
   await shot('tablet-landscape')
   assert.equal(await find('svg.toy,#paper,.sheet').count(), 0)
   assert(!requests.some((path) => path.includes('/works/')))
+  assert(!requests.some((path) => path.endsWith('/tiles.json')))
   const countThumb = requests.filter((s) => s.includes('/thumbs/')).length
   assert(countThumb < 80)
   console.log('首屏缩略图请求数', countThumb)
@@ -69,6 +70,8 @@ await run(async (browser, url) => {
   const y = await p.evaluate(() => scrollY)
   await click(card('castle'))
   await find('.detail').waitFor()
+  assert.equal(await find('defs image').count(), 22)
+  await find('defs image').evaluateAll((images) => Promise.all(images.map((image) => image.decode())))
   await click('.detail .heart')
   await shot('castle')
   await click(test('start'))
@@ -86,6 +89,11 @@ await run(async (browser, url) => {
   await shot('step-portrait')
   await p.setViewportSize(tablet.viewport)
   await click('[aria-label=退出跟搭]')
+  await find('.detail').waitFor()
+  await p.goForward()
+  await find('.guide').waitFor()
+  assert.equal((await find('.number').textContent()).trim(), '6')
+  await p.goBack()
   await find('.detail').waitFor()
   await back()
   await num(43)
@@ -119,6 +127,8 @@ await run(async (browser, url) => {
     if (id === 'maze' || id === 'treasure') await shot(id)
     await back()
   }
+  const firstPhoto = await find('[data-id=fish] img').elementHandle()
+  const startCycle = requests.length
   for (let n = 0; n < 12; n++) {
     await click(card(n % 2 ? 'house' : 'fish'))
     await find('.detail').waitFor()
@@ -126,6 +136,11 @@ await run(async (browser, url) => {
     await back()
     assert.equal(await find('.stock,.toy,.drawing,.guide').count(), 0)
   }
+  assert(await firstPhoto.evaluate((img) => img === document.querySelector('[data-id=fish] img')))
+  await firstPhoto.dispose()
+  const workReads = requests.slice(startCycle).filter((path) => path.includes('/works/')).length
+  assert.equal(workReads, 2)
+  assert.equal(requests.filter((path) => path.endsWith('/tiles.json')).length, 2) // One per app load.
   await p.evaluate(() => (window.print = () => {}))
   const print = async (name, count) => {
     await click(test('print'))
@@ -165,6 +180,17 @@ await run(async (browser, url) => {
   await print('full-color', 114)
   assert.equal(await find('#paper,.toy').count(), 0)
   assert(requests.every((s) => s.startsWith(url + '/')))
+  // An incomplete texture file should leave the original vector drawing usable.
+  await p.route('**/tiles.json', (route) => route.fulfill({ json: {} }))
+  await p.reload()
+  await click(card('fish'))
+  await find('.cover .drawing').waitFor()
+  assert.equal(await find('.stock').count(), 1)
+  assert(
+    await find('.cover use').evaluateAll(
+      (nodes) => nodes.length > 0 && nodes.every((node) => node.getBBox().width > 0),
+    ),
+  )
   assert.deepEqual(errors, [])
   await writeFile(
     'reports/e2e.json',
@@ -175,6 +201,7 @@ await run(async (browser, url) => {
         y,
         y2,
         cycles: 12,
+        workReads,
         motions: 7,
         printSheets: [1, 5, 114],
         errors,

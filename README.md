@@ -68,6 +68,7 @@ npm run check
 npm test
 npm run build
 npm run e2e
+npx --no-install tsx tests/visual.mjs
 node tests/layouts.mjs
 node tests/print.mjs
 node tests/perf.mjs "/path/to/磁力片拼搭手册·80个作品.html"
@@ -76,4 +77,7 @@ node tests/perf.mjs "/path/to/磁力片拼搭手册·80个作品.html"
 - `npm test` 校验作品数据、每步新增量、SVG 投影、机关和扩展。仅有源码时，原稿相关用例会标记为跳过。完成导入后会在本地生成 `tests/baseline.json`。
 - 浏览器自动化启动一次性回环测试服务。截图、PDF 和测量结果写入 `reports/`。打印验证需要 Poppler 的 `pdfinfo`、`pdftotext` 和 `pdftoppm`。结果见[第一阶段验证](docs/verification.md)。
 - `node tests/layouts.mjs` 用 15 组尺寸分别检查横竖屏，遍历 80 个作品和 436 个步骤，检查图形、说明、操作按钮及机关滑条。
-- 使用两台专用 Android 16 模拟器，主机 GPU 模式，开启飞行模式，首次安装调试包，先确认系统全屏提示。Pixel Tablet 为 2560 × 1600、320 dpi，Pixel 7 为 1080 × 2400、420 dpi。用 `adb devices` 确认编号，分别运行 `ANDROID_SERIAL=emulator-5582 node tests/android.mjs` 和 `ANDROID_SERIAL=emulator-5584 node tests/android.mjs --phone`。脚本从全新测试档案开始，会强停并重启应用、修改测试进度、旋转屏幕、打开系统打印预览，结束时恢复系统旋转设置并移除自己的调试端口转发。
+- `tests/visual.mjs` 在同一个 Chrome 中对照原矢量图与屏幕纹理，逐张检查 594 个画面。先导入原稿并运行生产构建。
+- 用专用横屏平板模拟器测试性能时，先安装待测调试 APK 并开启飞行模式。设置 `ANDROID_SERIAL` 为测试设备编号，运行 `node tests/android-perf.mjs 1`，后两轮将参数改为 2 和 3。脚本会重启应用、写入测试进度、重置帧统计并模拟触摸。每轮从空白测试档案开始，保留按版本号区分的 `reports/perf-android-*.json`。请勿用日常使用的设备运行。
+- 使用两台专用 Android 16 模拟器，主机 GPU 模式，开启飞行模式，首次安装调试包，先确认系统全屏提示。Pixel Tablet 为 2560 × 1600、320 dpi，Pixel 7 为 1080 × 2400、420 dpi。用 `adb devices` 确认编号，将 `ANDROID_SERIAL` 设为对应测试设备编号，平板运行 `node tests/android.mjs`，手机运行 `node tests/android.mjs --phone`。脚本从全新测试档案开始，会强停并重启应用、修改测试进度、旋转屏幕、打开系统打印预览，结束时恢复系统旋转设置并移除自己的调试端口转发。
+- 为检查连续进出作品时的返回行为，可在同一专用模拟器再运行 `node tests/android-sweep.mjs`。竖屏手机追加 `--phone`。它会重新启动测试应用、逐个查看全部作品和步骤，并改写测试进度。每次操作间隔两次动画帧回调，逐件检查图形引用、完成页、返回后节点清理及图鉴复用情况。

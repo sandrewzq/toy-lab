@@ -1,13 +1,15 @@
 {
   "name": "toy-lab",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "scripts": {
     "import": "node scripts/import.mjs",
     "content": "tsx scripts/content.ts",
     "check": "vue-tsc --noEmit",
-    "build": "npm run check && npm run content -- --check && vite build && node scripts/bundle.mjs",
+    "textures": "tsx scripts/textures.ts",
+    "build": "npm run check && npm run content -- --check && npm run textures && vite build && node scripts/bundle.mjs",
+    "predev": "npm run textures",
     "dev": "vite",
     "test": "tsx --test tests/*.test.ts",
     "e2e": "node tests/e2e.mjs",

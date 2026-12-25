@@ -18,7 +18,6 @@ import {
 } from 'lucide-vue-next'
 import type { Catalog, Card, Work } from './types'
 import { serial, sum, levels } from './types'
-import { defs } from './renderers/magnets'
 import { value, change, record } from './progress'
 import { key } from './library'
 import Artwork from './Artwork.vue'
@@ -48,7 +47,6 @@ const view = computed(() => ({
   step: guiding.value && !end.value ? props.step : undefined,
   shadow: !guiding.value || end.value,
 }))
-const tiles = props.work.images ? '' : defs()
 const stage = ref<HTMLElement>()
 let frame = 0
 function slide(e: Event) {
@@ -111,6 +109,7 @@ watch(
     angle.value = 0
     zoom.value = false
     touch = undefined
+    cancelAnimationFrame(frame)
     demo.value = props.work.motion?.pose || 0
   },
 )
@@ -121,7 +120,6 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div v-if="tiles" v-html="tiles"></div>
   <template v-if="!guiding">
     <div class="crumb">
       <button @click="emit('back')"><ArrowLeft />返回图鉴</button>

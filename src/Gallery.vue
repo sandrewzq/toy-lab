@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, nextTick } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import type { Catalog, Card } from './types'
 import { levels, serial, sum } from './types'
 import { record, value, change } from './progress'
@@ -19,7 +19,7 @@ import {
   RotateCcw,
   Play,
 } from 'lucide-vue-next'
-const props = defineProps<{ pack: Catalog; filter: Filters }>()
+const props = defineProps<{ pack: Catalog; filter: Filters; active: boolean }>()
 const emit = defineEmits<{ open: [item: Card, go?: boolean]; refine: []; results: [items: Card[]] }>()
 const k = (b: Card) => key(props.pack, b)
 const liked = (b: Card) => !!value(k(b), 'favorite')
@@ -72,7 +72,7 @@ function scroll() {
   scrollTimer = window.setTimeout(rememberRow, 100)
 }
 function reflow() {
-  if (!grid.value || !series.value || gridWidth === grid.value.clientWidth) return
+  if (!props.active || !grid.value || !series.value || gridWidth === grid.value.clientWidth) return
   gridWidth = grid.value.clientWidth
   const chosen = series.value.querySelector<HTMLElement>('[aria-pressed=true]')
   if (chosen && props.filter.cat >= 0) reveal(chosen, 'auto')
@@ -102,9 +102,8 @@ function open(b: Card, go = false, fromHero = false) {
 }
 
 defineExpose({ available })
-onMounted(async () => {
-  await nextTick()
-  if (!series.value || !grid.value) return
+function restore() {
+  if (!props.active || !series.value || !grid.value) return
   series.value.scrollLeft = props.filter.x
   window.scrollTo(0, props.filter.y)
   const origin = props.filter.origin
@@ -115,12 +114,22 @@ onMounted(async () => {
   resize.observe(grid.value)
   scroll()
   window.addEventListener('scroll', scroll, { passive: true })
-})
-onBeforeUnmount(() => {
+}
+function suspend() {
   window.removeEventListener('scroll', scroll)
   clearTimeout(scrollTimer)
   resize?.disconnect()
-})
+  remembered = undefined
+  gridWidth = 0
+}
+// Keep lazy image elements alive across navigation. Only the visible gallery tracks scroll and resize.
+onMounted(restore)
+watch(
+  () => props.active,
+  (active) => (active ? restore() : suspend()),
+  { flush: 'post' },
+)
+onBeforeUnmount(suspend)
 </script>
 <script lang="ts">
 export interface Filters {
@@ -156,7 +165,7 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
 }
 </script>
 <template>
-  <section v-if="!filter.list" class="hero" :style="{ '--paper': feature.bg }">
+  <section v-if="!filter.list" v-show="active" class="hero" :style="{ '--paper': feature.bg }">
     <div class="heroCopy">
       <span class="badge"
         ><component :is="resume ? Play : Star" :size="17" fill="currentColor" />{{
@@ -181,7 +190,7 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
       <img class="heroToy" :alt="feature.name" fetchpriority="high" :src="photo(feature)" />
     </div>
   </section>
-  <section class="gallery">
+  <section v-show="active" class="gallery">
     <div class="tools">
       <h2>
         <LayoutGrid :size="28" color="#3267ed" />{{
@@ -229,6 +238,7 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
       <article
         v-for="b of available"
         :key="b.id"
+        v-memo="[b, liked(b), value(k(b), 'done')]"
         class="card"
         :style="{ '--paper': b.bg }"
         :data-id="b.id"

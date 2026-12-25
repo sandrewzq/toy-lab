@@ -16,6 +16,7 @@ target/
 *.aab
 # Family materials and local verification evidence stay off the public remote.
 /content/
+/public/tiles.json
 /reports/
 /tests/baseline.json
 /future/

@@ -2,20 +2,24 @@
 import { execFileSync } from 'node:child_process'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
-const serial = process.env.ANDROID_SERIAL
-assert(/^emulator-\d+$/.test(serial || ''), 'Set ANDROID_SERIAL to a dedicated emulator')
+import {
+  serial,
+  id,
+  shell,
+  el,
+  read,
+  text,
+  until,
+  wait,
+  tap,
+  drag,
+  start,
+  back,
+  forwardOff,
+} from './android-device.mjs'
 const phone = process.argv.includes('--phone')
 const output = phone ? 'reports/android-phone' : 'reports/android'
-const id = 'cn.home.toylab.debug'
-const adb = (...args) =>
-  execFileSync('adb', ['-s', serial, ...args], {
-    timeout: 30000,
-    encoding: 'utf8',
-    maxBuffer: 5e6,
-  }).trim()
-const shell = (...args) => adb('shell', ...args)
 const result = {
   device: serial,
   api: shell('getprop', 'ro.build.version.sdk'),
@@ -31,62 +35,6 @@ const check = (name, ok) => {
 }
 check('飞行模式', result.airplane === 'enabled')
 mkdirSync('reports', { recursive: true })
-let port
-const forwardOff = () => {
-  if (port) {
-    adb('forward', '--remove', 'tcp:' + port)
-    port = null
-  }
-}
-async function read(expression) {
-  const pages = await (
-    await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(2500) })
-  ).json()
-  const socket = new WebSocket(pages[0].webSocketDebuggerUrl)
-  const timer = setTimeout(() => socket.close(), 10000)
-  try {
-    await once(socket, 'open')
-    const msg = new Promise((resolve, reject) => {
-      socket.onmessage = (e) => resolve(JSON.parse(e.data))
-      socket.onclose = () => reject(Error('CDP closed'))
-    })
-    socket.send(
-      JSON.stringify({
-        id: 1,
-        method: 'Runtime.evaluate',
-        params: { expression, returnByValue: true, awaitPromise: true },
-      }),
-    )
-    const { result } = await msg
-    if (result.exceptionDetails) throw Error(result.exceptionDetails.exception.description)
-    return result.result.value
-  } finally {
-    clearTimeout(timer)
-    socket.close()
-  }
-}
-const el = (s) => 'document.querySelector(' + JSON.stringify(s) + ')'
-const text = (s) => read(el(s) + '?.innerText')
-async function until(expr) {
-  for (let i = 0; i < 40; i++) {
-    if (await read(expr)) return
-    await delay(120)
-  }
-  throw Error('Not found ' + expr)
-}
-const wait = (s) => until('!!' + el(s))
-async function tap(s) {
-  await wait(s)
-  await read(el(s) + '.scrollIntoView({block:"nearest"})')
-  await delay(100)
-  const [x, y] = await read(
-    '(()=>{const r=' +
-      el(s) +
-      '.getBoundingClientRect();return [Math.round((r.x+r.width/2)*devicePixelRatio),Math.round((r.y+r.height/2)*devicePixelRatio)]})()',
-  )
-  shell('input', 'tap', String(x), String(y))
-  await delay(180)
-}
 const shot = async (name) => {
   await delay(400)
   writeFileSync(
@@ -96,15 +44,6 @@ const shot = async (name) => {
       maxBuffer: 10e6,
     }),
   )
-}
-async function drag(selector, from, to) {
-  const args = await read(`(() => {
-    const r = ${el(selector)}.getBoundingClientRect()
-    const y = r.top+r.height/2
-    return [r.x+r.width*${from}, y, r.x+r.width*${to}, y].map(n=>String(Math.round(n*devicePixelRatio)))
-  })()`)
-  shell('input', 'swipe', ...args, '250')
-  await delay(280)
 }
 async function rotate(portrait) {
   shell('wm', 'user-rotation', 'lock', portrait === phone ? '0' : '1')
@@ -133,30 +72,11 @@ async function verifyLayout() {
     m.targets && m.fits && m.drawing[0] > 210 && m.drawing[1] > 145,
   )
 }
-async function start() {
-  forwardOff()
-  shell('am', 'force-stop', id)
-  assert(
-    !shell('ps', '-A')
-      .split('\n')
-      .some((s) => s.endsWith(' ' + id)),
-  )
-  shell('am', 'start', '-W', '-n', id + '/cn.home.toylab.MainActivity')
-  await delay(1300)
-  const pid = shell('pidof', id)
-  port = adb('forward', 'tcp:0', 'localabstract:webview_devtools_remote_' + pid)
-  await wait('.card')
-  return pid
-}
 const hold = () =>
   shell('dumpsys', 'window')
     .split('\n')
     .find((s) => s.includes('mHoldScreenWindow'))
     ?.includes(id)
-const back = async () => {
-  shell('input', 'keyevent', '4')
-  await delay(400)
-}
 const originalRotation = shell('wm', 'user-rotation').split(/\s+/)
 try {
   shell('wm', 'user-rotation', 'lock', '0')
@@ -168,6 +88,15 @@ try {
   await shot(phone ? 'home' : 'landscape')
   await tap('[data-test=hero]')
   await wait('.detail')
+  check(
+    '磁力片纹理按需读取且完整解码',
+    await read(`(async () => {
+    const images = [...document.querySelectorAll('defs image')]
+    await Promise.all(images.map(image => image.decode()))
+    return images.length === 22 && performance.getEntriesByType('resource')
+       .filter(x => x.name.endsWith('/tiles.json')).length===1
+  })()`),
+  )
   await shot('detail')
   await tap('.detail .heart')
   await tap('[data-test=start]')
