@@ -73,7 +73,7 @@ if (action === 'build') {
   const packs = json('content/packs.json')
   assert.deepEqual(
     packs.map((p) => p.id),
-    ['magnets', 'origami'],
+    ['magnets', 'origami', 'railway'],
   )
   const counts = packs.map((p) => json('content/' + p.id + '/index.json').items.length)
   assert.deepEqual(counts, json('docs/releases/' + tag + '.json').works)

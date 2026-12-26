@@ -82,8 +82,8 @@ try {
   shell('wm', 'user-rotation', 'lock', '0')
   const pid = await start()
   check(
-    '磁力片图鉴 79 件，详情未创建',
-    await read('document.querySelectorAll(".card").length===79&&!document.querySelector(".toy")'),
+    '磁力片图鉴 74 件，详情未创建',
+    await read('document.querySelectorAll(".card").length===74&&!document.querySelector(".toy")'),
   )
   await shot(phone ? 'home' : 'landscape')
   await tap('[data-test=hero]')
@@ -93,7 +93,7 @@ try {
     await read(`(async () => {
     const images = [...document.querySelectorAll('defs image')]
     await Promise.all(images.map(image => image.decode()))
-    return images.length === 22 && performance.getEntriesByType('resource')
+    return images.length === 66 && performance.getEntriesByType('resource')
        .filter(x => x.name.endsWith('/tiles.json')).length===1
   })()`),
   )
@@ -196,11 +196,11 @@ try {
   })()`)
   check(
     '全库作品和缩略图离线可读',
-    library.works === 79 && library.images === 79 && library.steps === 585 && library.pieces === 1608,
+    library.works === 74 && library.images === 74 && library.steps === 618 && library.pieces === 1643,
   )
   writeFileSync(output + '-library.json', JSON.stringify(library))
   const poses = []
-  for (const name of ['slide', 'track', 'goal', 'maze', 'treasure', 'fold', 'lift']) {
+  for (const name of ['slide', 'track', 'goal', 'maze', 'treasure', 'lift']) {
     await read(el('[data-id=' + name + '] .cardLink') + '.click()')
     await wait('.motion input')
     const distinct = await read(`(async()=>{
@@ -219,7 +219,7 @@ try {
     await wait('.grid')
   }
   check(
-    '7 个机关各显示三个不同位置',
+    '6 个机关各显示三个不同位置',
     poses.every(([, n]) => n === 3),
   )
   writeFileSync(output + '-motions.json', JSON.stringify(poses))

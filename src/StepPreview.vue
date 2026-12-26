@@ -32,21 +32,10 @@ onBeforeUnmount(() => observer?.disconnect())
       >{{ work.steps[index][0] }}<ZoomIn
     /></span>
     <div class="diagram" ref="element">
-      <img
-        v-if="bitmap"
-        :src="bitmap"
-        loading="lazy"
-        decoding="async"
-        alt=""
-        @error="failed = true"
-      />
-      <Artwork
-        v-else-if="visible || failed"
-        :work="work"
-        :view="previewView(work, index)"
-      />
+      <img v-if="bitmap" :src="bitmap" loading="lazy" decoding="async" alt="" @error="failed = true" />
+      <Artwork v-else-if="visible || failed" :work="work" :view="previewView(work, index)" />
     </div>
-    <Materials :pack="pack" :counts="work.added[index]" />
+    <Materials :pack="pack" :counts="work.added[index]" :down="work.route?.groups[index][0] === 'down'" />
     <span class="hint">{{ work.steps[index][1] }}</span>
   </button>
 </template>

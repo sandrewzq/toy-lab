@@ -8,6 +8,9 @@ import type { Pack, Work } from '../src/types'
 import { audit, output, totals } from '../scripts/review'
 import { geometry, intersects, type Finding } from '../scripts/review/geometry'
 import { checkWork } from '../scripts/review/checks'
+import { validateWork } from '../src/validate'
+import { shapeDef } from '../src/shapes'
+import { picture } from '../src/renderers/magnets'
 
 const square = (x = 0, z = 0) => [
   [x, 0, z],
@@ -243,3 +246,145 @@ test(
     assert.deepEqual(get('样板', 'boat'), [])
   },
 )
+
+test('审校 · 直角三角、小长方形、E形城墙和小车可接入', () => {
+  const shapes = ['square', 'tri', 'rtri', 'rect', 'e', 'car'] as const
+  const fullPack: Pack = {
+    ...pack,
+    materials: ['方片', '三角片', '直角三角形', '小长方形', 'E形城墙', '小车底盘'],
+    shapes: [...shapes],
+    order: ['shapes'],
+    featured: 'shapes',
+  }
+  const eDef = shapeDef('e')
+  const w: Work = {
+    ...work(),
+    id: 'shapes',
+    flat: false,
+    needs: [1, 0, 1, 1, 1, 1],
+    added: [
+      [0, 0, 0, 0, 0, 1],
+      [1, 0, 0, 0, 0, 0],
+      [0, 0, 0, 1, 0, 0],
+      [0, 0, 1, 0, 1, 0],
+    ],
+    steps: [
+      ['小车', '放下小车'],
+      ['方片', '接上方片'],
+      ['长方形', '接上半方'],
+      ['三角和城墙', '补上两片'],
+    ],
+    pieces: [
+      {
+        color: 'red',
+        step: 0,
+        shape: 'car',
+        p: [
+          [0, 3, 0],
+          [2, 3, 0],
+          [2, 4, 0],
+          [0, 4, 0],
+        ],
+      },
+      {
+        color: 'blue',
+        step: 1,
+        p: [
+          [0, 3, 0],
+          [1, 3, 0],
+          [1, 4, 0],
+          [0, 4, 0],
+        ],
+      },
+      {
+        color: 'purple',
+        step: 2,
+        shape: 'rect',
+        p: [
+          [0, 3, 0],
+          [1, 3, 0],
+          [1, 3, 0.5],
+          [0, 3, 0.5],
+        ],
+      },
+      {
+        color: 'orange',
+        step: 3,
+        shape: 'e',
+        p: eDef.canonical.map(([x, y]) => [x * eDef.scale, 4, y * eDef.scale]),
+      },
+      {
+        color: 'rose',
+        step: 3,
+        shape: 'rtri',
+        p: [
+          [1, 3, 0],
+          [2, 3, 0],
+          [1, 4, 0],
+        ],
+      },
+    ],
+  }
+  validateWork(fullPack, w, 0)
+  assert.deepEqual(
+    inspect(w).filter((x) => x.level === 'error'),
+    [],
+  )
+  const svg = picture(w)
+  for (const id of ['red-car', 'purple-rect', 'orange-e', 'rose-rtri'])
+    assert.match(svg, new RegExp('#' + id))
+  assert.doesNotMatch(svg, /NaN|undefined/)
+  assert.throws(() => validateWork(fullPack, { ...w, flat: true }, 0), /小车平台/)
+  const broken = structuredClone(w)
+  broken.pieces[2].p = [
+    [0, 5, 0],
+    [2, 5, 0],
+    [2, 6, 0],
+    [0, 6, 0],
+  ]
+  assert.ok(inspect(broken).some((x) => x.code === 'shape'))
+  const unknown = structuredClone(w) as any
+  unknown.pieces[2].shape = 'hex'
+  assert.throws(() => validateWork(fullPack, unknown, 0))
+})
+
+test('小车只承托车面内的底板，转面不遮挡，不把连接扣当磁边', () => {
+  const base: Work = {
+    ...work(),
+    flat: false,
+    needs: [1, 0, 0, 0, 0, 1],
+    added: [[0, 0, 0, 0, 0, 1], [1]],
+    pieces: [
+      {
+        shape: 'car',
+        color: 'red',
+        step: 0,
+        p: [
+          [0, 0, 0],
+          [2, 0, 0],
+          [2, 1, 0],
+          [0, 1, 0],
+        ],
+      },
+      { color: 'blue', step: 1, p: square(1) },
+    ],
+  }
+  assert.deepEqual(inspect(base), [])
+  for (const angle of [0, 90, 180, 270]) {
+    const svg = picture(base, { step: 1, angle })
+    assert.equal(svg.match(/class="wheel"/g)?.length, 4)
+    assert.match(svg, /class="hitch-ring"/)
+    assert.match(svg, /class="hitch-pin"/)
+    assert.match(svg, /#old-car.*#blue4/s)
+  }
+  for (const x of [-1, 1.5, 2]) {
+    const bad = structuredClone(base)
+    bad.pieces[1].p = square(x)
+    assert.ok(inspect(bad).some((f) => f.code === 'disconnected'))
+  }
+  const rotated = structuredClone(base)
+  for (const piece of rotated.pieces) piece.p = piece.p.map(([x, y, z]) => [4 - y, x + 2, z])
+  assert.deepEqual(inspect(rotated), [])
+  rotated.pieces.push({ ...rotated.pieces[1] })
+  assert.ok(inspect(rotated).some((f) => f.code === 'duplicate'))
+})

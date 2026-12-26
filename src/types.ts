@@ -1,4 +1,5 @@
-export type Renderer = 'magnets' | 'pictures'
+export type Renderer = 'magnets' | 'pictures' | 'railway'
+export type ShapeId = 'square' | 'tri' | 'rtri' | 'rect' | 'e' | 'car'
 export interface Pack {
   schema: 1
   id: string
@@ -8,6 +9,7 @@ export interface Pack {
   version: string
   series: string[]
   materials: string[]
+  shapes?: ShapeId[]
   unit: string
   featured: string
   order: string[]
@@ -35,6 +37,7 @@ export interface Piece {
   p: number[][]
   color: string
   step: number
+  shape?: ShapeId
   mark?: [string, number, number]
 }
 export type Motion = {
@@ -53,6 +56,7 @@ export interface Work extends Omit<Card, 'length' | 'version'> {
   play: string
   steps: [string, string][]
   added: number[][]
+  route?: import('./railway/geometry').Route
   images?: string[]
   pieces: Piece[]
   az?: number

@@ -1,6 +1,16 @@
 import type { Piece, Work } from '../../src/types'
 import { stepLayers } from '../../src/renderers/magnets'
 import { move } from '../../src/renderers/motion'
+import {
+  congruent,
+  convex2D,
+  magnetShapes,
+  pieceShape,
+  pointInPolygon2D,
+  shapeDef,
+  shapeIndex,
+  shapeNames,
+} from '../../src/shapes'
 
 export interface Finding {
   code: string
@@ -25,19 +35,48 @@ const range = (p: Polygon, axis: V) => {
   const t = p.map((x) => dot(x, axis))
   return [Math.min(...t), Math.max(...t)]
 }
+function edgesOverlap(a0: V, a1: V, b0: V, b1: V) {
+  const u = diff(a1, a0),
+    v = diff(b1, b0),
+    lu = length(u),
+    lv = length(v)
+  if (lu <= eps || lv <= eps) return false
+  if (length(cross(u, v)) > 1e-4 * lu * lv) return false
+  const d = diff(b0, a0),
+    dir = u.map((x) => x / lu)
+  if (length(cross(d, dir)) > 1e-4) return false
+  const t0 = dot(d, dir),
+    t1 = t0 + dot(v, dir)
+  return Math.min(lu, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1)) > 1e-5
+}
 const shares = (a: Polygon, b: Polygon) =>
-  a.some((x, i) =>
-    b.some(
-      (y, j) =>
-        (close(x, y) && close(next(a, i), next(b, j))) || (close(x, next(b, j)) && close(next(a, i), y)),
-    ),
-  )
+  a.some((x, i) => b.some((y, j) => edgesOverlap(x, next(a, i), y, next(b, j))))
+// p describes the magnetic surface, not the perimeter of an ordinary tile.
+// Test in the deck's own basis so rotated and mirrored bases work as well.
+function onDeck(deck: Polygon, tile: Polygon) {
+  const axes = [diff(deck[1], deck[0]), diff(deck[3], deck[0])]
+  return tile.every((v) => {
+    const delta = diff(v, deck[0])
+    return (
+      Math.abs(delta[2]) < eps &&
+      axes.every((axis) => {
+        const t = dot(delta, axis) / dot(axis, axis)
+        return t >= -eps && t <= 1 + eps
+      })
+    )
+  })
+}
+function connected(a: Piece, b: Piece) {
+  if (a.shape === 'car') return b.shape !== 'car' && onDeck(a.p, b.p)
+  if (b.shape === 'car') return onDeck(b.p, a.p)
+  return shares(a.p, b.p)
+}
 const same = (a: Polygon, b: Polygon) =>
   a.length === b.length && a.every((x) => b.some((y) => close(x, y)))
 
 // Separating axes for convex tiles. Coplanar pairs need in-plane axes;
 // for different planes only count cuts through both interiors, not seams.
-export function intersects(a: Polygon, b: Polygon) {
+function convexIntersects(a: Polygon, b: Polygon) {
   const n = normal(a),
     m = normal(b)
   const separated = (v: V) => {
@@ -60,10 +99,78 @@ export function intersects(a: Polygon, b: Polygon) {
     }),
   )
 }
+function convex3D(poly: Polygon) {
+  const n = normal(poly)
+  if (length(n) <= eps) return false
+  let sign = 0
+  for (let i = 0; i < poly.length; i++) {
+    const v = cross(
+      diff(poly[(i + 1) % poly.length], poly[i]),
+      diff(poly[(i + 2) % poly.length], poly[(i + 1) % poly.length]),
+    )
+    const d = dot(v, n)
+    if (Math.abs(d) <= eps * length(v) * length(n)) continue
+    if (!sign) sign = Math.sign(d)
+    else if (Math.sign(d) !== sign) return false
+  }
+  return sign !== 0
+}
+function triangulate3D(poly: Polygon): Polygon[] {
+  if (poly.length <= 3) return poly.length === 3 ? [poly] : []
+  if (convex3D(poly)) return [poly]
+  const n = normal(poly)
+  const drop = n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs)))
+  const axes = [0, 1, 2].filter((i) => i !== drop)
+  const pts = poly.map((p, i) => ({ p, q: axes.map((a) => p[a]), i }))
+  const det2 = (a: V, b: V, c: V) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+  let sign = 0
+  for (let i = 0; i < pts.length; i++) {
+    const d = det2(pts[i].q, pts[(i + 1) % pts.length].q, pts[(i + 2) % pts.length].q)
+    if (Math.abs(d) > eps) {
+      sign = Math.sign(d)
+      break
+    }
+  }
+  const inside = (q: V, a: V, b: V, c: V) => {
+    const d1 = det2(a, b, q),
+      d2 = det2(b, c, q),
+      d3 = det2(c, a, q)
+    return !((d1 < -eps || d2 < -eps || d3 < -eps) && (d1 > eps || d2 > eps || d3 > eps))
+  }
+  const tris: Polygon[] = []
+  let guard = 0
+  while (pts.length > 3 && guard++ < poly.length * poly.length) {
+    let clipped = false
+    for (let i = 0; i < pts.length; i++) {
+      const prev = (i + pts.length - 1) % pts.length,
+        nextI = (i + 1) % pts.length
+      const a = pts[prev],
+        b = pts[i],
+        c = pts[nextI]
+      if (Math.sign(det2(a.q, b.q, c.q)) !== sign) continue
+      if (pts.some((x, j) => j !== prev && j !== i && j !== nextI && inside(x.q, a.q, b.q, c.q))) continue
+      tris.push([a.p, b.p, c.p])
+      pts.splice(i, 1)
+      clipped = true
+      break
+    }
+    if (!clipped) break
+  }
+  if (pts.length === 3) tris.push(pts.map((x) => x.p))
+  return tris
+}
+export function intersects(a: Polygon, b: Polygon) {
+  if (convex3D(a) && convex3D(b)) return convexIntersects(a, b)
+  const left = convex3D(a) ? [a] : triangulate3D(a),
+    right = convex3D(b) ? [b] : triangulate3D(b)
+  return left.some((x) => right.some((y) => convexIntersects(x, y)))
+}
 
 function visible(p: Polygon, front: Polygon[]) {
   const det = (a: V, b: V, q: V) => (b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])
+  const concave = !convex2D(p)
   const covers = front.map((f) => {
+    if (!convex2D(f)) return (q: V) => pointInPolygon2D(f, q)
     const sign = Math.sign(det(f[0], f[1], f[2]))
     return (q: V) => f.every((v, i) => sign * det(v, next(f, i), q) >= -eps)
   })
@@ -75,10 +182,11 @@ function visible(p: Polygon, front: Polygon[]) {
         y = (j + 0.49) / 20
       if (p.length === 3 && x + y > 1) continue
       const q = p[0].map((c, k) => c + x * (p[1][k] - c) + y * (p.at(-1)![k] - c))
+      if (concave && !pointInPolygon2D(p, q)) continue
       total++
       if (!covers.some((test) => test(q))) clear++
     }
-  return clear / total
+  return total ? clear / total : 0
 }
 
 function visibility(w: Work, step: number, send: Send) {
@@ -205,15 +313,17 @@ function motion(w: Work, send: Send) {
   }
   for (let i = 0; i <= 100; i++) {
     const frame = move(w.pieces, m, i / 100)
+    // Rigid transforms must preserve every tile, including non-unit deck and fence edges.
     if (
-      frame.some((f) =>
-        f.p.some(
-          (v, j) => !v.every(Number.isFinite) || Math.abs(length(diff(v, next(f.p, j))) - 1) > eps,
-        ),
-      )
+      frame.some((f) => {
+        const shape = pieceShape(f)
+        return (
+          !shape || !f.p.every((v) => v.every(Number.isFinite)) || !congruent(f.p, shapeDef(shape), eps)
+        )
+      })
     )
-      return bad('开合到 ' + i + '% 时边长或坐标无效。')
-    if (frame.some((f, k) => f !== w.pieces[k] && !frame.some((g) => g !== f && shares(f.p, g.p))))
+      return bad('开合到 ' + i + '% 时片型或坐标无效。')
+    if (frame.some((f, k) => f !== w.pieces[k] && !frame.some((g) => g !== f && connected(f, g))))
       return bad('开合到 ' + i + '% 时活动片脱离所有连接边。')
   }
 }
@@ -222,7 +332,7 @@ export function geometry(w: Work, send: Send) {
   const pieces = w.pieces
   if (!Array.isArray(pieces) || !pieces.length || pieces.length > 1000)
     return send({ level: 'error', code: 'tiles', message: '磁力片总数应为 1 至 1000。' })
-  const counts = w.steps.map(() => [0, 0])
+  const counts = w.steps.map(() => Array(magnetShapes.length).fill(0))
   let invalid = false
   for (const [i, f] of pieces.entries()) {
     const p = f?.p
@@ -243,23 +353,38 @@ export function geometry(w: Work, send: Send) {
     if (i && pieces[i - 1]?.step > f.step) error('order', '零件未按步骤排列。')
     if (
       !Array.isArray(p) ||
-      ![3, 4].includes(p.length) ||
       !p.every((v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite))
     ) {
       error('shape', '片型或顶点坐标无效。')
       continue
     }
-    counts[f.step][4 - p.length]++
-    if (p.some((x, j) => Math.abs(length(diff(x, next(p, j))) - 1) > eps))
-      error('edge', '边长与单位片不符。')
-    if (p.length === 4 && [0, 1].some((j) => Math.abs(length(diff(p[j], p[j + 2])) - Math.SQRT2) > eps))
-      error('diagonal', '方片对角线不是 √2。')
+    const shape = pieceShape(f)
+    const def = shape ? shapeDef(shape) : undefined
+    if (!shape || !def || p.length !== def.vertexCount) {
+      error('shape', '片型或顶点坐标无效。')
+      continue
+    }
+    counts[f.step][shapeIndex(shape)]++
+    if (shape === 'car' && (w.flat || p.some((v) => Math.abs(v[2] - p[0][2]) > eps)))
+      error('deck', '小车底盘需水平放在立体作品中。')
+    if (shape === 'square' || shape === 'tri') {
+      if (p.some((x, j) => Math.abs(length(diff(x, next(p, j))) - 1) > eps))
+        error('edge', '边长与单位片不符。')
+      if (p.length === 4 && [0, 1].some((j) => Math.abs(length(diff(p[j], p[j + 2])) - Math.SQRT2) > eps))
+        error('diagonal', '方片对角线不是 √2。')
+    } else if (!congruent(p, def)) {
+      error('shape', '片型、边长或角度与标准' + shapeNames[shape] + '不符。')
+    }
   }
-  const qty = (a: number[]) => a[0] + ' 方片、' + a[1] + ' 三角片'
-  const total = [0, 0]
+  const qty = (a: number[]) =>
+    magnetShapes
+      .map((shape, k) => (a[k] ? shapeNames[shape] + ' ' + a[k] + '片' : ''))
+      .filter(Boolean)
+      .join('、') || '0 片'
+  const total = Array(magnetShapes.length).fill(0)
   counts.forEach((a, i) => {
     a.forEach((n, k) => (total[k] += n))
-    if (!a.some(Boolean) || a.some((n, k) => n !== w.added?.[i]?.[k]))
+    if (!a.some(Boolean) || a.some((n, k) => n !== (w.added?.[i]?.[k] ?? 0)))
       send({
         code: 'delta',
         level: 'error',
@@ -267,7 +392,7 @@ export function geometry(w: Work, send: Send) {
         message: '按顶点重算新增 ' + qty(a) + '，请核对用量和步骤。',
       })
   })
-  if (total.some((n, k) => n !== w.needs?.[k]))
+  if (total.some((n, k) => n !== (w.needs?.[k] ?? 0)))
     send({ code: 'total', level: 'error', message: '按顶点重算总量为 ' + qty(total) + '。' })
   if (invalid) return
   motion(w, send)
@@ -281,9 +406,17 @@ export function geometry(w: Work, send: Send) {
     const { p, step } = f
     const warn = (code: string, message: string, ids = [i + 1]) =>
       send({ code, message, step: step + 1, pieces: ids, level: 'review' })
-    let joined = false
+    let joined = false,
+      seated = false
     for (let j = 0; j < i; j++) {
       const q = pieces[j].p
+      const attached = connected(f, pieces[j])
+      if (attached) {
+        groups[head(i)] = head(j)
+        joined = true
+        if (pieces[j].shape === 'car') seated = true
+        if (pieces[j].shape === 'car' || f.shape === 'car') continue
+      }
       if (same(p, q))
         send({
           code: 'duplicate',
@@ -293,23 +426,29 @@ export function geometry(w: Work, send: Send) {
           pieces: [j + 1, i + 1],
         })
       else if (intersects(p, q)) warn('cross', '两片内部疑似重叠或穿插，请看实际落点。', [j + 1, i + 1])
-      if (shares(p, q)) {
-        groups[head(i)] = head(j)
-        joined = true
-      }
     }
-    if (i && !joined && pieces.slice(i + 1).some((g) => g.step === step && shares(p, g.p)))
+    if (i && !joined && pieces.slice(i + 1).some((g) => g.step === step && connected(f, g)))
       warn('placement', '放这片时还没有共边，同一步稍后才接上。请核对逐片顺序。')
     const z = Math.min(...p.map((v) => v[2]))
-    const base = p.filter((v, j) => Math.abs(v[2] - z) < eps && Math.abs(next(p, j)[2] - z) < eps)
-    const supported = base.some((v) => edgeUses.has(key(v, next(p, p.indexOf(v)))))
+    const base: [V, V][] = []
+    for (let j = 0; j < p.length; j++)
+      if (Math.abs(p[j][2] - z) < eps && Math.abs(next(p, j)[2] - z) < eps) base.push([p[j], next(p, j)])
+    const earlier: [V, V][] = []
+    for (let j = 0; j < i; j++)
+      if (pieces[j].shape !== 'car')
+        for (let k = 0; k < pieces[j].p.length; k++) earlier.push([pieces[j].p[k], next(pieces[j].p, k)])
+    const supported =
+      seated ||
+      f.shape === 'car' ||
+      base.some(([a, b]) => edgeUses.has(key(a, b)) || earlier.some(([c, d]) => edgesOverlap(a, b, c, d)))
     if (z > eps && !supported) warn('support', '最低边离开桌面且未与先前的片共边，请核对支撑或手扶位置。')
-    for (const [j, v] of p.entries()) {
-      const k = key(v, next(p, j)),
-        uses = edgeUses.get(k) ?? []
-      uses.push(i + 1)
-      edgeUses.set(k, uses)
-    }
+    if (f.shape !== 'car')
+      for (const [j, v] of p.entries()) {
+        const k = key(v, next(p, j)),
+          uses = edgeUses.get(k) ?? []
+        uses.push(i + 1)
+        edgeUses.set(k, uses)
+      }
     if (pieces[i + 1]?.step === step) continue
     const roots = new Set(groups.slice(0, i + 1).map((_, k) => head(k)))
     if (roots.size > 1) {
@@ -322,7 +461,7 @@ export function geometry(w: Work, send: Send) {
             (final ? '成品' : '本步结束时') +
             '有 ' +
             roots.size +
-            ' 组未整边连接的部件。' +
+            ' 组未连接的部件。' +
             (final ? '' : '确认是否需要分开搭。'),
           step: step + 1,
           pieces: [...roots].map((n) => n + 1),

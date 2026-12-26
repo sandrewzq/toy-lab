@@ -12,7 +12,7 @@ npm run example
 npm run dev
 ```
 
-根据[内容包规范](content.md)添加作品后执行 `npm run content` 更新缩略图和索引。运行 `npm test` 和 `npm run build` 检查数据和生产构建。涉及完整内容、原稿或历史报告的测试需要本地资料，缺少资料时会跳过。浏览器全库测试使用已安装的 Chrome，或先运行 `npx playwright install chromium`。
+根据[内容包规范](content.md)添加作品后执行 `npm run content` 更新缩略图和索引。完整家庭库同时含磁力片与折纸时，这一步也会生成[木质轨道图鉴](railway.md)。运行 `npm test` 和 `npm run build` 检查数据和生产构建。涉及完整内容、原稿或历史报告的测试需要本地资料，缺少资料时会跳过。浏览器全库测试使用已安装的 Chrome，或先运行 `npx playwright install chromium`。
 
 ## Android 构建
 
@@ -33,7 +33,7 @@ npm run apk
 1. 备份正式签名。构建机使用仓库外的 `~/.config/toy-lab/release.p12`，别名 `release`，密码存放在 macOS 钥匙串的 `cn.home.toylab.signing` 项，账户为 `release`。私钥及密码请分开加密备份，切勿提交。签名工具校验正式证书指纹。
 2. 用 `node scripts/release.mjs --set X.Y.Z` 更新应用版本。在 docs/releases 下写版本说明和各玩具作品数，更新 CHANGELOG 与 README。运行 `npm run content`、`npm run review`，复核内容来源与手工提示。仅提交应用、工具、公开说明、已检查的展示图。检查暂存区后提交。
 3. 在已提交的干净工作区运行 `npm run release`，本地构建、验证并签名。产物位于 `reports/<版本>-public/`。已有产物可以用 `npm run release:check` 复查签名、架构、包名、权限、校验值。
-4. 在独立的 Android 16 飞行模式模拟器上，为横屏平板和竖屏手机分别运行 `ANDROID_SERIAL=emulator-编号 npm run release:smoke`。命令会安装正式 APK、重启应用并检查两个图鉴及返回路径，记录安装包摘要。另行试用跟搭、转面、重启续做。调试包的 WebView 自动化无法替代正式版启动测试。
+4. 在独立的 Android 16 飞行模式模拟器上，为横屏平板和竖屏手机分别运行 `ANDROID_SERIAL=emulator-编号 npm run release:smoke`。命令会安装正式 APK、重启应用并检查三个图鉴及返回路径，记录安装包摘要。另行试用跟搭、转面、重启续做。调试包的 WebView 自动化无法替代正式版启动测试。
 5. 经授权后推送 main，在相同提交上打 `vX.Y.Z` 标签并推送标签。用 `npm run release:publish` 发布。工具检查远端提交、版本和两种方向的测试记录，只上传固定名称的 APK 与 SHA256SUMS。发布后匿名下载两个文件，执行 `shasum -a 256 -c SHA256SUMS` 并与本地比对。
 6. `npm run archive:local` 仅生成家庭内部归档，可能包含原稿、教程和审校记录，禁止将归档作为公开附件。
 

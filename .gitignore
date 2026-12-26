@@ -32,6 +32,9 @@ target/
 
 # Local planning material and test reports, including embedded reference images
 /docs/玩具实验室-设计与内容实施计划.html
+/docs/玩具实验室-木质轨道基础零件设计规范.html
+/docs/玩具实验室-木质轨道需求与视觉方案.html
+/docs/images/wooden-railway/
 /docs/verification.md
 *.idsig
 *.p8

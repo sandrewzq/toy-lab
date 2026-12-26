@@ -16,7 +16,7 @@ await run(async (browser, base) => {
             const observer = new MutationObserver(() => {
               const original = location.pathname === '/original.html'
               if (!original) document.querySelector('[data-pack=magnets]')?.click()
-              if (document.querySelectorAll('.card').length !== (original ? 80 : 79)) return
+              if (document.querySelectorAll('.card').length !== (original ? 80 : 74)) return
               observer.disconnect()
               const imgs = [...document.images].filter((x) => x.getBoundingClientRect().top < innerHeight)
               Promise.all(imgs.map((x) => x.decode())).then(() =>

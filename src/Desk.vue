@@ -38,7 +38,7 @@ const entries = computed(() => all.value.filter(({ k }) => value(k, saved.value 
     </div>
   </section>
   <section v-else class="desk" aria-label="选择玩具">
-    <div class="notebook" :class="{ single: packs.length === 1 }">
+    <div class="notebook" :class="{ single: packs.length === 1, triple: packs.length === 3 }">
       <div class="rings" aria-hidden="true"><i v-for="n in 5" :key="n"></i></div>
       <button
         v-for="p in packs"
@@ -57,6 +57,12 @@ const entries = computed(() => all.value.filter(({ k }) => value(k, saved.value 
           "
           alt=""
           fetchpriority="high"
+        />
+        <img
+          v-if="p.renderer === 'railway'"
+          class="railEngine"
+          src="./railway/engine.svg?inline"
+          alt=""
         />
         <strong>{{ p.name }}</strong>
       </button>
@@ -279,6 +285,45 @@ progress::-webkit-progress-value {
   }
   .resume img {
     height: 10vh;
+  }
+}
+.sticker img.railEngine {
+  grid-area: 1/1;
+  align-self: center;
+  width: 51%;
+  height: 54%;
+  transform: rotate(-5deg);
+  filter: drop-shadow(0 3px 0 #fff);
+}
+.sticker[data-pack='railway'] img:first-child {
+  grid-area: 1/1;
+}
+.sticker[data-pack='railway'] {
+  background: linear-gradient(145deg, #edfff1, #a8ead8);
+}
+.sticker[data-pack='railway']:before {
+  background-color: #2cb39a;
+}
+.sticker[data-pack='railway'] strong {
+  background: #fff0b9;
+}
+@media (orientation: landscape) {
+  .triple {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .triple .sticker {
+    height: clamp(146px, min(34vw, 58vh), 510px);
+  }
+  .triple .sticker strong {
+    font-size: clamp(17px, 3.85vw, 57px);
+  }
+}
+@media (orientation: portrait) {
+  .triple .sticker {
+    height: clamp(164px, 23vh, 350px);
+  }
+  .triple .sticker strong {
+    font-size: clamp(22px, 3.2vh, 40px);
   }
 }
 </style>

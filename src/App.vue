@@ -12,6 +12,7 @@ import {
   ChevronDown,
   PackageOpen,
 } from 'lucide-vue-next'
+import Calibration from './railway/Calibration.vue'
 import Desk from './Desk.vue'
 import Gallery, { emptyFilters } from './Gallery.vue'
 import Viewer from './Viewer.vue'
@@ -77,6 +78,7 @@ const favCount = computed(
 const dialog = ref<HTMLDialogElement>()
 const modal = ref('')
 const titles: Record<string, string> = {
+  calibrate: '量木轨 · 查路线',
   guide: '读图指南',
   settings: '家长设置',
   filter: '材料与难度',
@@ -370,6 +372,7 @@ onBeforeUnmount(() => {
         :key="pack.id"
         :filter="filter"
         :pack="pack"
+        @calibrate="show('calibrate')"
         @refine="show('filter')"
         @results="scopeItems = $event"
         @open="open"
@@ -392,6 +395,7 @@ onBeforeUnmount(() => {
         :level="filter.level"
         @apply="applyFilter"
       />
+      <Calibration v-if="modal === 'calibrate'" />
       <GuideDialog v-if="modal === 'guide' && pack" :pack="pack" />
       <SettingsDialog
         v-if="modal === 'settings' && pack"

@@ -2,8 +2,9 @@ import { copyFile, mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 // Only package data and the images used by it. PDFs and arbitrary files remain outside the APK.
 const get = async (path) => JSON.parse(await readFile(path, 'utf8'))
+const output = process.argv[2] || 'dist'
 async function add(file) {
-  const target = join('dist', file)
+  const target = join(output, file)
   await mkdir(join(target, '..'), { recursive: true })
   await copyFile(file, target)
 }

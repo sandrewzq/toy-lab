@@ -1,5 +1,7 @@
 // Port of the supplied handout. Coordinates are in tile-edge units.
-import type { Piece, Work } from '../types'
+import type { Piece, ShapeId, Work } from '../types'
+import { convex2D, magnetShapes, pieceShape, shapeDef, tileId, triangulate2D } from '../shapes'
+import { chassis, deckTexture } from './chassis'
 import { move } from './motion'
 type Vec = number[]
 type Face = Piece & { v: Vec[]; box: number[] }
@@ -49,7 +51,7 @@ const center = (a: Vec[]) =>
     a[0].map(() => 0),
   )
 const mix = (a: Vec, b: Vec, s: number) => a.map((n, i) => n + (b[i] - n) * s)
-export function plastic(name: string, n: number) {
+function legacyPlastic(name: string, n: number) {
   const [tint, dark, light, core] = palette[name],
     id = name + n,
     v = points(n),
@@ -169,10 +171,211 @@ export function plastic(name: string, n: number) {
   }
   return svg + '</g>'
 }
+const shapeCenter = (v: number[][]) => {
+  let x = 0,
+    y = 0,
+    a = 0
+  for (let i = 0; i < v.length; i++) {
+    const p = v[i],
+      q = v[(i + 1) % v.length],
+      c = p[0] * q[1] - q[0] * p[1]
+    a += c
+    x += (p[0] + q[0]) * c
+    y += (p[1] + q[1]) * c
+  }
+  if (Math.abs(a) < 1e-9) return center(v)
+  return [x / (3 * a), y / (3 * a)]
+}
+const svgGrad = (id: string, k: string, a: string, b: string, c: string, dir = '0%') =>
+  '<linearGradient id="' +
+  id +
+  k +
+  '" x1="' +
+  dir +
+  '" y1="0%" x2="' +
+  (dir === '0%' ? '100%' : '0%') +
+  '" y2="100%"><stop stop-color="' +
+  a +
+  '"/><stop offset=".47" stop-color="' +
+  b +
+  '"/><stop offset="1" stop-color="' +
+  c +
+  '"/></linearGradient>'
+function edgeStrips(a: number[], b: number[], dark: string, gray: boolean) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]),
+    deg = round((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI)
+  if (length < 18) return ''
+  let svg = '<g transform="translate(' + coord(a) + ') rotate(' + deg + ')">'
+  svg +=
+    '<path d="M' +
+    round(Math.min(9, length * 0.09)) +
+    ' 2.1H' +
+    round(length - Math.min(9, length * 0.09)) +
+    '" stroke="white" stroke-width="1.15" stroke-linecap="round" opacity=".75"/>'
+  const strips =
+    length >= 70
+      ? [
+          [0.13, 0.29],
+          [0.58, 0.29],
+        ]
+      : [[0.2, 0.6]]
+  for (const [pos, frac] of strips) {
+    // Square and triangle edges keep the two strips at 13%-42% and 58%-87%.
+    const start = length * pos,
+      width = length * frac
+    svg +=
+      '<rect x="' +
+      round(start) +
+      '" y="2.1" width="' +
+      round(width) +
+      '" height="4.8" rx=".94" fill="' +
+      dark +
+      '"/><rect x="' +
+      round(start + 0.42) +
+      '" y="2.58" width="' +
+      round(width - 0.84) +
+      '" height="3.84" rx=".55" fill="' +
+      (gray ? '#90a1ac' : '#203047') +
+      '" opacity=".83"/><path d="M' +
+      round(start + 1) +
+      ' 3.22h' +
+      round(width - 2) +
+      '" stroke="white" stroke-width=".85" opacity=".29"/>'
+  }
+  if (length < 70) return svg + '</g>'
+  svg +=
+    '<path d="M' +
+    round(length * 0.435 - 2) +
+    ' 2.9H' +
+    round(length * 0.47 - 2) +
+    'M' +
+    round(length * 0.53 - 2) +
+    ' 2.9H' +
+    round(length * 0.565 - 2) +
+    '" stroke="white" opacity=".82" stroke-linecap="round" stroke-width="1.25"/>'
+  svg += `<g transform="translate(${round(length / 2)} 6.6)"><circle r="2.7" fill="white" fill-opacity=".54" stroke="${dark}" stroke-width=".65" stroke-opacity=".63"/><circle r="1.67" fill="${dark}" opacity=".2"/><circle cx="-.8" cy="-.9" r=".54" fill="white"/></g>`
+  return svg + '</g>'
+}
+function convexShapePlastic(name: string, shape: ShapeId) {
+  const def = shapeDef(shape),
+    id = tileId(name, shape),
+    [tint, dark, light, core] = palette[name],
+    v = def.canonical,
+    o = shapeCenter(v),
+    n = v.length
+  const inset = (factor: number) => v.map((p) => mix(o, p, factor))
+  const path = (factor: number, fill: string, stroke: string, width: number, opacity = '') =>
+    '<polygon points="' +
+    xy(inset(factor)) +
+    '" fill="' +
+    fill +
+    '" stroke="' +
+    stroke +
+    '" stroke-width="' +
+    width +
+    '" stroke-linejoin="round" ' +
+    (opacity ? 'opacity="' + opacity + '"' : '') +
+    '/>'
+  let svg = svgGrad(id, 'f', light, tint, core) + svgGrad(id, 'b', core, tint, light, '100%')
+  svg += '<g id="' + id + '">'
+  svg += path(0.94, 'url(#' + id + 'b)', dark, 5.1)
+  svg += path(0.93, 'none', light, 2.3, '.9')
+  svg += path(0.76, 'url(#' + id + 'f)', dark, 3.4, '.92')
+  svg += path(0.735, 'none', light, 2.4)
+  if (shape === 'rect') {
+    const ribs = 'M12 7L28 25L12 43M88 7L72 25L88 43M12 25H88M50 7V43'
+    svg += `<path d="${ribs}" fill="none" stroke="${dark}" stroke-width="1.7" opacity=".65"/><path d="${ribs}" fill="none" transform="translate(.6 -.6)" stroke="${light}" stroke-width=".9"/><circle cx="50" cy="25" r="2.6" fill="${light}" stroke="${dark}" stroke-width="1.6"/>`
+  } else
+    inset(0.75).forEach((a, i, inn) => {
+      const b = inn[(i + 1) % n],
+        mid = mix(a, b, 0.5),
+        e = mix(o, mid, 0.4)
+      svg +=
+        '<polygon points="' +
+        xy([a, mid, e, o]) +
+        '" fill="#fff" opacity="' +
+        [0.16, 0.05, 0.18, 0.08][i % 4] +
+        '"/><polygon points="' +
+        xy([mid, b, o, e]) +
+        '" fill="' +
+        (i % 2 ? '#fff' : dark) +
+        '" opacity=".09"/>'
+      svg +=
+        '<path d="M' +
+        coord(a) +
+        'L' +
+        coord(o) +
+        'L' +
+        coord(e) +
+        'L' +
+        coord(mid) +
+        '" stroke="white" stroke-width=".55" fill="none" opacity=".26"/>'
+    })
+  for (let i = 0; i < n; i++) svg += edgeStrips(v[i], v[(i + 1) % n], dark, name === 'old')
+  for (const a of v) {
+    const p = mix(a, o, n === 3 ? 0.2 : 0.14)
+    svg +=
+      '<circle cx="' +
+      round(p[0]) +
+      '" cy="' +
+      round(p[1]) +
+      '" r="2.15" fill="' +
+      dark +
+      '" opacity=".85"/><circle cx="' +
+      round(p[0] - 0.38) +
+      '" cy="' +
+      round(p[1] - 0.25) +
+      '" r="1.55" fill="' +
+      light +
+      '"/><circle cx="' +
+      round(p[0] - 0.7) +
+      '" cy="' +
+      round(p[1] - 0.5) +
+      '" r=".9" fill="white" opacity=".85"/>'
+  }
+  return svg + '</g>'
+}
+function eShapePlastic(name: string) {
+  const def = shapeDef('e'),
+    id = tileId(name, 'e'),
+    [tint, dark, light, core] = palette[name],
+    gray = name === 'old',
+    v = def.canonical
+  const d = 'M' + v.map(coord).join('L') + 'Z'
+  const t = v[2][0] - v[3][0],
+    h = v[4][1]
+  let svg = svgGrad(id, 'f', light, tint, core) + svgGrad(id, 'b', core, tint, light, '100%')
+  svg += '<g id="' + id + '">'
+  svg += `<path d="${d}" fill="url(#${id}b)" stroke="${dark}" stroke-width="4.6" stroke-linejoin="round"/>`
+  svg += `<rect x="3" y="2.4" width="94" height="${h - 4.8}" rx="2" fill="url(#${id}f)" stroke="${dark}" stroke-width="1.5" opacity=".94"/>`
+  for (let i = 0; i < 4; i++) {
+    const left = i * 2 * t
+    svg += `<rect x="${round(left + 2.4)}" y="${h - 0.5}" width="${round(t - 4.8)}" height="${round(50 - h - 3)}" rx="2" fill="url(#${id}f)" stroke="${dark}" stroke-width="1.5" opacity=".92"/>`
+    svg += `<path d="M${round(left + 3.2)} ${round(50 - 4)}V${h + 2}" stroke="${light}" stroke-width="1.3" opacity=".7"/>`
+    if (i === 1 || i === 2)
+      svg += `<rect x="${round(left + 1.6)}" y="45" width="${round(t - 3.2)}" height="3.8" rx="1" fill="${gray ? '#90a1ac' : '#203047'}" opacity=".8"/>`
+    svg += `<circle cx="${round(left + t / 2)}" cy="39"  r="2.2" fill="${light}" stroke="${dark}" stroke-width=".8"/>`
+  }
+  for (const x of [1.5, 94])
+    svg += `<rect x="${x}" y="15" width="4.5" height="24" rx="1" fill="${gray ? '#90a1ac' : '#203047'}" opacity=".8"/>`
+  for (const x of [13, 58]) {
+    svg += `<rect x="${x}" y="2.7" width="29" height="4.4" rx=".94" fill="${dark}"/><rect x="${x + 0.42}" y="3.12" width="28.16" height="3.56" rx=".55" fill="${gray ? '#90a1ac' : '#203047'}" opacity=".83"/><path d="M${x + 1} 3.75h27" stroke="white" stroke-width=".8" opacity=".29"/>`
+  }
+  svg += `<circle cx="9" cy="9.2" r="2.1" fill="${dark}" opacity=".85"/><circle cx="8.6" cy="8.9" r="1.4" fill="${light}"/><circle cx="91" cy="9.2" r="2.1" fill="${dark}" opacity=".85"/><circle cx="90.6" cy="8.9" r="1.4" fill="${light}"/>`
+  return svg + '</g>'
+}
+export function plastic(name: string, shapeOrSides: number | ShapeId) {
+  if (typeof shapeOrSides === 'number') return legacyPlastic(name, shapeOrSides)
+  if (shapeOrSides === 'square' || shapeOrSides === 'tri')
+    return legacyPlastic(name, shapeOrSides === 'square' ? 4 : 3)
+  if (shapeOrSides === 'car') return deckTexture(tileId(name, 'car'), palette[name], name === 'old')
+  if (shapeOrSides === 'e') return eShapePlastic(name)
+  return convexShapePlastic(name, shapeOrSides)
+}
 export const tiles = Object.keys(palette).flatMap((color) =>
-  [3, 4].map((sides) => ({ color, sides, id: color + sides })),
+  magnetShapes.map((shape) => ({ color, shape, id: tileId(color, shape) })),
 )
-export const tileBounds = { start: -2, size: 104 }
+export const tileBounds = { start: -8, size: 116 }
 const shadowGradient =
   '<radialGradient id="shadow"><stop stop-color="#193358" stop-opacity=".27"/><stop offset=".66" stop-color="#244478" stop-opacity=".105"/><stop offset="1" stop-color="#193358" stop-opacity="0"/></radialGradient>'
 
@@ -193,7 +396,7 @@ export function defs() {
   return (
     '<svg class="stock" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden"><defs>' +
     Object.keys(palette)
-      .map((c) => plastic(c, 4) + plastic(c, 3))
+      .map((c) => magnetShapes.map((shape) => plastic(c, shape)).join(''))
       .join('') +
     shadowGradient +
     '</defs></svg>'
@@ -201,7 +404,7 @@ export function defs() {
 }
 const det = (a: Vec, b: Vec, c: Vec) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 /* 用投影多边形的相交区域决定先后顺序，能从不同方向检查接缝。 */
-function overlap(a: Vec[], b: Vec[]) {
+function clipOverlap(a: Vec[], b: Vec[]) {
   let poly = a,
     sign = Math.sign(det(b[0], b[1], b[2]))
   for (let j = 0; j < b.length; j++) {
@@ -223,6 +426,17 @@ function overlap(a: Vec[], b: Vec[]) {
     ? center(poly)
     : null
 }
+function overlap(a: Vec[], b: Vec[]) {
+  if (convex2D(a) && convex2D(b)) return clipOverlap(a, b)
+  const left = convex2D(a) ? [a] : triangulate2D(a),
+    right = convex2D(b) ? [b] : triangulate2D(b)
+  for (const x of left)
+    for (const y of right) {
+      const q = clipOverlap(x, y)
+      if (q) return q
+    }
+  return null
+}
 function depth({ v: [a, b, c] }: Face, p: Vec) {
   return (a[2] * det(p, b, c) + b[2] * det(p, c, a) + c[2] * det(p, a, b)) / det(a, b, c)
 }
@@ -239,6 +453,12 @@ function paintOrder(faces: Face[]) {
         b = faces[j]
       if (a.box[0] >= b.box[2] || b.box[0] >= a.box[2] || a.box[1] >= b.box[3] || b.box[1] >= a.box[3])
         continue
+      // The deck supports other tiles even when their planes coincide.
+      if ((a.shape === 'car') !== (b.shape === 'car')) {
+        if (a.shape === 'car') before[j].add(i)
+        else before[i].add(j)
+        continue
+      }
       const q = overlap(a.v, b.v)
       if (q) {
         if (depth(a, q) > depth(b, q)) before[i].add(j)
@@ -283,8 +503,7 @@ function projectTiles(all: Piece[], project: (p: Vec) => Vec) {
 
 // The offline reviewer needs the same camera, culling and paint order as the step viewer.
 export function stepLayers(book: Work, step: number, angle: number) {
-  const faces = projectTiles(book.pieces, camera(book, step, angle).project)
-    .filter((f) => f.step <= step)
+  const faces = projectTiles(book.pieces, camera(book, step, angle).project).filter((f) => f.step <= step)
   return book.flat ? faces : paintOrder(faces)
 }
 // Sliding a ball changes only the trail. Reuse the board and all tile instances.
@@ -330,6 +549,14 @@ export function picture(book: Work, opts: View = {}) {
   const faces = projectTiles(all, project)
   const shown = faces.filter((f) => f.step <= step),
     verts = (step === 99 ? faces : shown).flatMap((f) => f.v)
+  const bases = new Map<Face, ReturnType<typeof chassis>>()
+  for (const face of shown) {
+    if (face.shape !== 'car') continue
+    const old = face.step < step && step !== 99 && !complete
+    const body = chassis(face.v, project([0, 0, 1]), palette[old ? 'old' : face.color], old)
+    bases.set(face, body)
+    verts.push(...body.bounds)
+  }
   if (dyn?.path) verts.push(...dyn.path.map(project))
   if (dyn && dyn.kind !== 'ball')
     for (const u of [0, 0.5, 1]) verts.push(...move(book.pieces, dyn, u).flatMap((f) => f.p.map(project)))
@@ -342,10 +569,12 @@ export function picture(book: Work, opts: View = {}) {
   const pad = dyn?.path ? 21 : 5
   let draw = ''
   if (shadow && !flat) {
-    let ground = all
-      .flatMap((f) => f.p)
-      .filter((p) => p[2] <= 0.001)
-      .map(project)
+    const ground = bases.size
+      ? [...bases.values()].flatMap((base) => base.ground)
+      : all
+          .flatMap((f) => f.p)
+          .filter((p) => p[2] <= 0.001)
+          .map(project)
     const cx = ground.length ? center(ground)[0] : x + w / 2,
       cy = ground.length ? center(ground)[1] : y + h - 8
     const rx = ground.length ? Math.max(64, ...ground.map((p) => Math.abs(p[0] - cx))) + 0.17 * w : w / 2
@@ -360,7 +589,7 @@ export function picture(book: Work, opts: View = {}) {
       '" ry="' +
       ry +
       '" fill="url(#shadow)"/>'
-    for (const face of all.filter((f) => f.p.every((v) => v[2] === 0))) {
+    for (const face of bases.size ? [] : all.filter((f) => f.p.every((v) => v[2] === 0))) {
       const c = project(center(face.p))
       draw +=
         '<ellipse cx="' +
@@ -381,11 +610,24 @@ export function picture(book: Work, opts: View = {}) {
     const { color, v, step: i, mark } = face
     const old = i < step && step !== 99 && !complete,
       n = v.length,
+      shape = pieceShape(face) ?? (n === 3 ? 'tri' : 'square'),
       k = old ? 'old' : color
-    const [r, s, t] = [v[0], v[1], v[n - 1]],
-      u = s.map((e, j) => (e - r[j]) / 100),
-      q = t.map((e, j) => (e - r[j] - (n === 3 ? 50 * u[j] : 0)) / (n === 3 ? 100 * sqrt3 : 100))
-    const mat = [u[0], u[1], q[0], q[1], r[0], r[1]].map((c) => Math.round(c * 10000) / 10000).join(' ')
+    const [r, s, t] = [v[0], v[1], v[n - 1]]
+    let mat: string
+    if (shape === 'square' || shape === 'tri') {
+      const u = s.map((e, j) => (e - r[j]) / 100),
+        q = t.map((e, j) => (e - r[j] - (n === 3 ? 50 * u[j] : 0)) / (n === 3 ? 100 * sqrt3 : 100))
+      mat = [u[0], u[1], q[0], q[1], r[0], r[1]].map((c) => Math.round(c * 10000) / 10000).join(' ')
+    } else {
+      const c = shapeDef(shape).canonical,
+        c1 = c[1],
+        c2 = c[c.length - 1],
+        bx = c1[0] - c[0][0],
+        by = c2[1] - c[0][1]
+      const u = s.map((e, j) => (e - r[j]) / bx),
+        q = t.map((e, j) => (e - r[j] - (c2[0] - c[0][0]) * u[j]) / by)
+      mat = [u[0], u[1], q[0], q[1], r[0], r[1]].map((c) => Math.round(c * 10000) / 10000).join(' ')
+    }
     const pts = xy(v.map((p) => p.slice(0, 2)))
     const inc = step !== 99 && !old && !complete
     const edge = palette[k][1]
@@ -396,17 +638,19 @@ export function picture(book: Work, opts: View = {}) {
         : i === step
           ? '<g opacity=".16">'
           : '<g opacity=".54">'
-    draw +=
-      '<polygon points="' +
-      pts +
-      '" transform="translate(.4 ' +
-      (flat ? 2.8 : 1.45) +
-      ')" fill="' +
-      edge +
-      '" stroke="' +
-      edge +
-      '" stroke-width=".65" stroke-linejoin="round" opacity=".83"/>'
-    draw += '<use href="#' + k + n + '" transform="matrix(' + mat + ')"/>'
+    if (shape === 'car') draw += bases.get(face)!.svg
+    else
+      draw +=
+        '<polygon points="' +
+        pts +
+        '" transform="translate(.4 ' +
+        (flat ? 2.8 : 1.45) +
+        ')" fill="' +
+        edge +
+        '" stroke="' +
+        edge +
+        '" stroke-width=".65" stroke-linejoin="round" opacity=".83"/>'
+    draw += '<use href="#' + tileId(k, shape) + '" transform="matrix(' + mat + ')"/>'
     if (mark && step === 99) {
       const [kind, mx, my] = mark
       draw +=

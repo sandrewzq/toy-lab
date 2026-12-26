@@ -1,3 +1,5 @@
+import { railway, type Camera } from '../../src/railway/draw'
+import { hasBridge } from '../../src/railway/geometry'
 import type { Scope, ViewData } from '../review'
 import type { Finding } from './geometry'
 import { defs, picture, stepLayers } from '../../src/renderers/magnets'
@@ -286,6 +288,20 @@ function draw() {
   tools.replaceChildren()
   if (!w) {
     art.textContent = '请先修正数据错误。'
+    return
+  }
+  if (w.route) {
+    const route = w.route
+    const views: [Camera, string][] = [
+      ['top', '俯视'],
+      ['iso', '立体'],
+    ]
+    if (hasBridge(route)) views.push(['side', '看桥下'], ['lower', '看下层'])
+    const show = (camera: Camera) => {
+      art.innerHTML = railway(route, { step: step ? step - 1 : undefined, camera })
+      tools.replaceChildren(...views.map(([id, label]) => btn(label, () => show(id), id === camera)))
+    }
+    show(w.flat ? 'top' : 'iso')
     return
   }
   if (r.images) {

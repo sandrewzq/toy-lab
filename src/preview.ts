@@ -2,7 +2,7 @@ import type { Work } from './types'
 
 // Only long magnetic guides need bitmaps to avoid mounting whole rows of SVG during a fling.
 export function previewPath(pack: string, work: Work, step: number) {
-  if (work.images || work.steps.length <= 10) return ''
+  if (work.route || work.images || work.steps.length <= 10) return ''
   return `/content/${pack}/previews/${work.id}/${step}.webp`
 }
 

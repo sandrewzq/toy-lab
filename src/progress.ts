@@ -1,7 +1,7 @@
 import type { Catalog } from './types'
 import { reactive, ref } from 'vue'
 export type Field = 'step' | 'favorite' | 'done'
-type RecordValue = { value: number; at: number; edition?: number; restart?: boolean }
+type RecordValue = { value: number; at: number; edition?: number; restart?: boolean; piece?: number }
 const name = 'toy-lab:device:v1'
 interface AndroidProgress {
   read(): string | null
@@ -42,10 +42,31 @@ export function remapLegacy(records: Record<string, RecordValue>, packs: Catalog
   return changed
 }
 export function upgradeProgress(packs: Catalog[]) {
-  if (remapLegacy(state, packs)) persist()
+  let changed = remapLegacy(state, packs)
+  // The first trial saved a five-piece open crossing. Its steps and completion
+  // do not transfer to the continuous figure eight. Keep the favourite.
+  if (
+    packs.some((p) => p.id === 'railway' && p.items.some((b) => b.id === 'crossing' && b.length === 4))
+  ) {
+    const k = 'railway/crossing'
+    if (state[k + ':loopEdition']?.value !== 2) {
+      const saved = record(k, 'step')
+      if (saved) state[k + ':step'] = { value: 0, at: saved.at, edition: 1, restart: true }
+      delete state[k + ':done']
+      state[k + ':loopEdition'] = { value: 2, at: Date.now() }
+      changed = true
+    }
+  }
+  if (changed) persist()
 }
-export function change(key: string, field: Field, value: number) {
-  state[key + ':' + field] = { value, at: Date.now(), ...(field === 'step' ? { edition: 1 } : {}) }
+export function change(key: string, field: Field, value: number, piece?: number | null) {
+  const previous = record(key, field)
+  if (field === 'step' && piece === undefined && previous?.value === value) piece = previous.piece
+  state[key + ':' + field] = {
+    value,
+    at: Date.now(),
+    ...(field === 'step' ? { edition: 1, piece: piece ?? undefined } : {}),
+  }
   persist()
 }
 function persist() {

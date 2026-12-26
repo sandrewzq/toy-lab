@@ -4,6 +4,7 @@ import type { Catalog, Card } from './types'
 import { levels, serial, sum } from './types'
 import { record, value, change } from './progress'
 import { key, thumb } from './library'
+import { galleryTapGuard } from './galleryTap'
 import {
   ArrowRight,
   ChevronRight,
@@ -39,7 +40,12 @@ const categoryIcons: Record<string, typeof Shapes> = {
   水上乐园: Sailboat,
 }
 const props = defineProps<{ pack: Catalog; filter: Filters; active: boolean }>()
-const emit = defineEmits<{ open: [item: Card, go?: boolean]; refine: []; results: [items: Card[]] }>()
+const emit = defineEmits<{
+  open: [item: Card, go?: boolean]
+  refine: []
+  calibrate: []
+  results: [items: Card[]]
+}>()
 const k = (b: Card) => key(props.pack, b)
 const liked = (b: Card) => !!value(k(b), 'favorite')
 const series = ref<HTMLElement>()
@@ -49,6 +55,7 @@ let remembered: HTMLElement | undefined
 let scrollTimer = 0
 let gridWidth = 0
 
+const taps = galleryTapGuard()
 const showUp = ref(false)
 const resume = computed(
   () =>
@@ -65,12 +72,22 @@ function photo(b: Card) {
 const available = computed(() =>
   props.pack.items.filter((b) => matches(b, props.pack, props.filter, liked(b), !!value(k(b), 'done'))),
 )
+const split = computed(
+  () => props.pack.renderer === 'railway' && props.filter.limits.length === splitMaterials.length,
+)
+const labels = computed(() => (split.value ? splitMaterials : props.pack.materials))
 const limits = computed(() =>
   [
     props.filter.level ? levels[props.filter.level] : '',
-    ...props.filter.limits.map((v, i) => (v !== '' ? props.pack.materials[i] + ' ≤ ' + v : '')),
+    ...props.filter.limits.map((v, i) => (v !== '' ? labels.value[i] + ' ≤ ' + v : '')),
   ].filter(Boolean),
 )
+function shortages(item: Card) {
+  const needs = inventoryNeeds(item.needs, split.value)
+  return props.filter.limits.flatMap((n, i) =>
+    n !== '' && n < needs[i] ? [labels.value[i] + ' ' + (needs[i] - n) + ' 块'] : [],
+  )
+}
 function reset() {
   Object.assign(props.filter, emptyFilters())
 }
@@ -85,7 +102,8 @@ function rememberRow() {
     if (remembered) break
   }
 }
-function scroll() {
+function scroll(e?: Event) {
+  if (e) taps.scroll(e)
   showUp.value = window.scrollY > 820
   clearTimeout(scrollTimer)
   scrollTimer = window.setTimeout(rememberRow, 100)
@@ -138,6 +156,7 @@ function restore() {
   window.addEventListener('scroll', scroll, { passive: true })
 }
 function suspend() {
+  taps.reset()
   window.removeEventListener('scroll', scroll)
   clearTimeout(scrollTimer)
   resize?.disconnect()
@@ -161,6 +180,7 @@ function rememberPosition() {
 onBeforeUnmount(suspend)
 </script>
 <script lang="ts">
+import { splitMaterials, inventoryNeeds } from './railway/geometry'
 export interface Filters {
   q: string
   level: number
@@ -176,6 +196,10 @@ export function emptyFilters(): Filters {
   return { q: '', level: 0, limits: [], cat: -1, type: 0, list: '', x: 0, y: 0, origin: undefined }
 }
 export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done: boolean) {
+  const needs = inventoryNeeds(
+    b.needs,
+    p.renderer === 'railway' && f.limits.length === splitMaterials.length,
+  )
   const text = [b.name, b.keywords, b.id, p.series[b.cat], b.flat ? '平面' : '立体', levels[b.level]]
     .join(' ')
     .toLowerCase()
@@ -184,7 +208,7 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
     (f.cat < 0 || f.cat === b.cat) &&
     (!f.type || b.flat === (f.type === 1)) &&
     (!f.level || f.level === b.level) &&
-    f.limits.every((v, i) => v === '' || v == null || b.needs[i] <= v) &&
+    f.limits.every((v, i) => v === '' || v == null || (needs[i] ?? 0) <= v) &&
     f.q
       .trim()
       .toLowerCase()
@@ -194,7 +218,17 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
 }
 </script>
 <template>
-  <section v-if="!filter.list" v-show="active" class="hero" :style="{ '--paper': feature.bg }">
+  <div v-if="active && pack.renderer === 'railway'" class="railMeasure">
+    <span>按套装尺寸试算</span>
+    <button class="outline" @click="emit('calibrate')">量木轨 · 查路线</button>
+  </div>
+  <section
+    v-if="!filter.list && (pack.renderer !== 'railway' || available.includes(feature))"
+    v-show="active"
+    v-bind="taps.listeners"
+    class="hero"
+    :style="{ '--paper': feature.bg }"
+  >
     <div class="heroCopy">
       <span class="badge"
         ><component :is="resume ? Play : Bookmark" :size="17" fill="currentColor" />{{
@@ -218,7 +252,7 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
       <img class="heroToy" :alt="feature.name" fetchpriority="high" :src="photo(feature)" />
     </div>
   </section>
-  <section v-show="active" class="gallery">
+  <section v-show="active" v-bind="taps.listeners" class="gallery">
     <div class="tools">
       <h2>
         <LayoutGrid :size="28" color="#3267ed" />{{
@@ -249,7 +283,7 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
         </button>
       </div>
     </div>
-    <div class="categories" ref="series">
+    <div class="categories" ref="series" @scroll.passive="taps.scroll">
       <button
         v-for="(name, i) in ['全部系列', ...pack.series]"
         :key="i"
@@ -262,6 +296,11 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
     <div v-if="limits.length || filter.list" class="applied">
       {{ limits.join(' · ') }} <button @click="reset"><RotateCcw :size="16" />全部作品</button>
     </div>
+    <template v-if="pack.renderer === 'railway' && limits.length">
+      <template v-for="item in pack.items" :key="item.id">
+        <p v-if="shortages(item).length">{{ item.name }}还缺{{ shortages(item).join('、') }}</p>
+      </template>
+    </template>
     <div class="grid" ref="grid">
       <article
         v-for="b of available"
@@ -305,3 +344,17 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
     <button v-if="showUp" class="up" @click="top" aria-label="回到顶部"><ArrowUp /></button>
   </section>
 </template>
+<style scoped>
+.railMeasure {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  align-items: center;
+  font-size: clamp(13px, 2vw, 17px);
+  margin-bottom: 12px;
+  color: #35547c;
+}
+.railMeasure button {
+  padding-inline: 10px;
+}
+</style>

@@ -65,8 +65,16 @@ async function until(expr) {
 const wait = (s) => until('!!' + el(s) + '?.getClientRects().length')
 async function tap(s) {
   await wait(s)
-  await read(el(s) + '.scrollIntoView({block:"nearest"})')
-  await delay(100)
+  const moved = await read(`(() => {
+    const y = scrollY
+    const el = ${el(s)}
+    const x = el.getBoundingClientRect().left
+    el.scrollIntoView({block:"nearest"})
+    return y !== scrollY || x !== el.getBoundingClientRect().left
+  })()`)
+  // A deliberate tap after bringing an item into view must clear the gallery's
+  // 150 ms stop gesture window. Raw touch tests exercise that window separately.
+  await delay(moved ? 220 : 100)
   const [x, y] = await read(
     '(()=>{const r=' +
       el(s) +

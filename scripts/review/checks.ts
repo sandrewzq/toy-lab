@@ -28,7 +28,8 @@ function instructions(pack: Pack, w: Work, send: Send) {
     !pack.unit.trim() ||
     pack.materials.some((m) => !m.trim()) ||
     (pack.renderer === 'magnets' && pack.unit !== '片') ||
-    (pack.id === 'origami' && pack.unit !== '张')
+    (pack.id === 'origami' && pack.unit !== '张') ||
+    (pack.renderer === 'railway' && pack.unit !== '块')
   )
     send({ code: 'unit', level: 'error', message: '请核对材料名称与单位。' })
   if (!w.needs?.some((n) => n > 0)) send({ code: 'empty', level: 'error', message: '未列出任何材料。' })
@@ -170,7 +171,7 @@ export async function checkWork(
   if (!Array.isArray(w.steps) || w.steps.length > 98) return issues
   instructions(pack, w, send)
   if (pack.renderer === 'magnets') geometry(w, send)
-  else await images(dir, pack, w, record, send)
+  else if (pack.renderer === 'pictures') await images(dir, pack, w, record, send)
   if (thumb) {
     try {
       await imageBytes(join(dir, 'thumbs', pack.order[index] + '.webp'))

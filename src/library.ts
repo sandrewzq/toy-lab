@@ -2,9 +2,14 @@ import type { Card, Catalog, Work } from './types'
 import { validId } from './types'
 import { validateCatalog, validateWork } from './validate'
 export const key = (p: Catalog, b: Card) => p.id + '/' + b.id
+// A standalone trial can embed a small offline pack in the document.
+const data = typeof document === 'undefined' ? null : document.getElementById('offline-pack')
+const offline = data?.textContent ? JSON.parse(data.textContent) : undefined
 const prefix = (p: Catalog) => '/content/' + p.id + '/'
-export const thumb = (p: Catalog, b: Card) => prefix(p) + 'thumbs/' + b.id + '.webp'
+export const thumb = (p: Catalog, b: Card) =>
+  offline?.thumbs[b.id] ?? prefix(p) + 'thumbs/' + b.id + '.webp'
 async function read<T>(path: string): Promise<T> {
+  if (offline) return offline.files[path]
   const response = await fetch(path)
   if (!response.ok) throw Error('缺少本地文件 ' + path)
   return response.json()

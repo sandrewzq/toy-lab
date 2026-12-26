@@ -1,5 +1,7 @@
-import type { Pack, Card, Work, Catalog } from './types'
+import { materials, validateRoute } from './railway/geometry'
+import type { Pack, Card, Work, Catalog, ShapeId } from './types'
 import { sum, validId } from './types'
+import { congruent, isShapeId, magnetShapes, pieceShape, shapeDef, shapeIndex } from './shapes'
 
 function check(test: unknown, field: string): asserts test {
   if (!test) throw Error('内容包无效 · ' + field)
@@ -9,6 +11,10 @@ const qty = (n: number) => Number.isSafeInteger(n) && n >= 0
 const pt = (v: number[]) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)
 const colors = new Set('green ice indigo red rose orange sun aqua blue purple'.split(' '))
 const marks = new Set('eye arc beak nose face left right bird smile wheel port petal'.split(' '))
+export function packShapes(p: Pack): ShapeId[] {
+  if (p.shapes) return p.shapes
+  return magnetShapes.slice(0, 2)
+}
 function mark(v: unknown[]) {
   check(
     Array.isArray(v) &&
@@ -23,7 +29,7 @@ export function validatePack(p: Pack) {
     p.schema === 1 && validId(p.id) && str(p.name) && str(p.title) && str(p.version) && str(p.unit),
     '基本信息',
   )
-  check(p.renderer === 'pictures' || p.renderer === 'magnets', '绘图方式')
+  check(p.renderer === 'pictures' || p.renderer === 'magnets' || p.renderer === 'railway', '绘图方式')
   for (const a of [p.order, p.series, p.materials])
     check(Array.isArray(a) && a.length && a.every(str) && new Set(a).size === a.length, '重复或空列表')
   check(p.order.every(validId) && p.order.includes(p.featured), '作品编号或推荐')
@@ -44,7 +50,17 @@ export function validatePack(p: Pack) {
       )
     }
   }
-  check(p.renderer !== 'magnets' || p.materials.length === 2, '磁力片材料')
+  if (p.renderer === 'railway')
+    check(JSON.stringify(p.materials) === JSON.stringify(materials), '木轨材料')
+  if (p.renderer === 'magnets') {
+    const shapes = p.shapes ?? (p.materials.length === 2 ? magnetShapes.slice(0, 2) : undefined)
+    check(
+      Array.isArray(shapes) &&
+        shapes.length === p.materials.length &&
+        shapes.every((s, i) => s === magnetShapes[i] && isShapeId(s)),
+      '磁力片材料',
+    )
+  }
 }
 function common(p: Pack, b: Omit<Card, 'length' | 'version'>, index: number) {
   check(
@@ -64,7 +80,13 @@ function common(p: Pack, b: Omit<Card, 'length' | 'version'>, index: number) {
       /^#[a-f0-9]{6}$/i.test(b.bg),
     '分类或背景',
   )
-  check(Array.isArray(b.needs) && b.needs.length === p.materials.length && b.needs.every(qty), '材料表')
+  check(
+    Array.isArray(b.needs) &&
+      b.needs.length > 0 &&
+      b.needs.length <= p.materials.length &&
+      b.needs.every(qty),
+    '材料表',
+  )
 }
 export function validateCatalog(p: Catalog) {
   validatePack(p)
@@ -89,11 +111,21 @@ export function validateWork(p: Pack, b: Work, i: number) {
   b.steps.forEach((s, j) => {
     check(Array.isArray(s) && s.length === 2 && s.every(str), '步骤文案')
     check(
-      Array.isArray(b.added[j]) && b.added[j].length === p.materials.length && b.added[j].every(qty),
+      Array.isArray(b.added[j]) &&
+        b.added[j].length > 0 &&
+        b.added[j].length <= p.materials.length &&
+        b.added[j].every(qty),
       '每步用量',
     )
   })
-  for (const [k, total] of b.needs.entries()) check(sum(b.added.map((a) => a[k])) === total, '材料合计')
+  for (let k = 0; k < p.materials.length; k++)
+    check(sum(b.added.map((a) => a[k] ?? 0)) === (b.needs[k] ?? 0), '材料合计')
+  if (p.renderer === 'railway') {
+    check(!b.motion && !b.images && b.pieces.length === 0, '木轨图形来源')
+    validateRoute(b.route, b.added, b.flat)
+    return
+  }
+  check(!b.route, '轨道数据')
   if (p.renderer === 'pictures') {
     check(
       !b.motion &&
@@ -105,15 +137,30 @@ export function validateWork(p: Pack, b: Work, i: number) {
   }
   check(b.images === undefined, '磁力片图形来源')
   check(Array.isArray(b.pieces) && b.pieces.length === sum(b.needs) && b.pieces.length <= 1000, '片数')
-  const counts = b.steps.map(() => [0, 0])
+  const shapes = packShapes(p)
+  const counts = b.steps.map(() => Array(p.materials.length).fill(0))
   for (const f of b.pieces) {
     check(colors.has(f.color) && qty(f.step) && f.step < b.steps.length, '片色或步骤')
-    check([3, 4].includes(f.p.length) && f.p.every(pt), '片型或坐标')
+    if (f.shape !== undefined) check(isShapeId(f.shape) && shapes.includes(f.shape), '片型')
+    const shape = pieceShape(f)
+    check(shape && shapeDef(shape).vertexCount === f.p.length && f.p.every(pt), '片型或坐标')
+    if (shape === 'car')
+      check(
+        !b.flat &&
+          congruent(f.p, shapeDef(shape)) &&
+          f.p.every((v) => Math.abs(v[2] - f.p[0][2]) <= 1e-6),
+        '小车平台',
+      )
+    const index = shapeIndex(shape)
+    check(index >= 0 && index < shapes.length && shapes[index] === shape, '片型')
     if (f.mark) mark(f.mark)
-    counts[f.step][4 - f.p.length]++
+    counts[f.step][index]++
   }
   counts.forEach((a, j) =>
-    check(sum(a) > 0 && a.every((n, k) => n === b.added[j][k]), b.id + ' 第' + (j + 1) + '步新增片数'),
+    check(
+      sum(a) > 0 && a.every((n, k) => n === (b.added[j][k] ?? 0)),
+      b.id + ' 第' + (j + 1) + '步新增片数',
+    ),
   )
   b.labels?.forEach(mark)
   for (const n of [b.az, b.el, b.backStep]) check(n === undefined || Number.isFinite(n), '视角')

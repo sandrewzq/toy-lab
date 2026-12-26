@@ -24,6 +24,8 @@ import { key } from './library'
 import Artwork from './Artwork.vue'
 import StepPreview from './StepPreview.vue'
 import Materials from './Materials.vue'
+import { counts, bridgeStep, layout, hasBridge, spanCount } from './railway/geometry'
+import type { Camera } from './railway/draw'
 import { picture, warmViews } from './renderers/magnets'
 const props = defineProps<{
   work: Work
@@ -40,19 +42,89 @@ const angle = ref(0),
   demo = ref(props.work.motion?.pose || 0)
 const end = computed(() => props.step === props.work.steps.length)
 const guiding = computed(() => props.step >= 0)
-const turning = computed(() => !props.work.flat && !props.work.images)
+const turning = computed(() => !props.work.route && !props.work.flat && !props.work.images)
 const liked = computed(() => value(k, 'favorite'))
 const done = computed(() => value(k, 'done'))
 const saved = computed(() => Math.min(value(k, 'step'), props.work.steps.length - 1))
 const paper = props.pack.id === 'origami'
 const focus = ref<number>()
 const comparing = ref(false)
+const route = props.work.route
+const bridge = route && hasBridge(route)
+const tracks = route ? layout(route)[0] : []
+const cameras: [Camera, string][] = [
+  ['top', '俯视'],
+  ['iso', '立体'],
+]
+if (bridge) cameras.push(['side', '看桥下'], ['lower', '看下层'])
+const camera = ref<Camera>()
+const currentCamera = computed(
+  () => camera.value ?? (route && bridgeStep(route, props.step) ? 'iso' : 'top'),
+)
+const pieceUnit = route ? '块' : '片'
+let beforeCompare: Camera | undefined
+const railInstruction = computed(() => {
+  const i = focus.value
+  if (!route || i === undefined) return props.work.steps[props.step][1]
+  if (route.type === 'crossing') {
+    if (props.step === 0) return i === 0 ? '圆孔朝下，圆头朝上。' : '把第二块长直的圆孔接在圆头上。'
+    if (props.step === 2)
+      return i === 0
+        ? '低端的孔接大弯的圆头，请大人支稳高端。'
+        : '高端的孔接坡顶圆头，另一端落到右边地面。'
+    if (i === 5)
+      return props.step === 3 ? '最后的圆头对准第一块长直的圆孔，轻轻放下。' : '接完第六块，圆头朝右。'
+    return '沿' + (props.step === 1 ? '左' : '右') + '边接第 ' + (i + 1) + ' 块大弯。'
+  }
+  const group = route.groups[props.step]
+  const kind = group[i]
+  const index = route.groups.slice(0, props.step).flat().length + i
+  const track = tracks[index]
+  if (spanCount(route)) {
+    if (index === 0) return (kind === 'short' ? '短直' : '长直') + '的圆孔朝下，圆头朝上，留好桥下通道。'
+    if (kind === 'up') return '低端接弯轨，高端放在第一座桥墩上。'
+    if (kind === 'down') return '高端接桥面最后一块长直，低端落地。'
+    if (kind === 'long' && track.start[2] > 0) return '长直跨过下层轨道，让两端落在桥墩上。'
+  }
+  if (kind === 'up')
+    return index === 0
+      ? '低端圆孔留给最后一块，请大人支稳高端。'
+      : '低端圆孔接上一块的圆头，请大人支稳高端。'
+  if (kind === 'down') return '高端圆孔接前一块的圆头，低端落到地面。'
+  if (kind === 'long' || kind === 'short') {
+    if (track.start[2] > 0) return '把长直接在坡顶，请大人用等高支撑托住两端。'
+    if (index === 0) return '长直的圆孔朝左，圆头朝右。'
+    return kind === 'long' ? '顺着车头接一块长直。' : '顺着车头接一块短直。'
+  }
+  const turn =
+    (kind.startsWith('large') ? '大弯' : '小弯') + (kind.endsWith('Left') ? '向左转' : '向右转')
+  if (track.start[2] > 0) return turn + '，请大人把接头支在同一高度。'
+  return index === tracks.length - 1 ? turn + '，圆头接回第一块的圆孔。' : '顺着车头，' + turn + '。'
+})
+function restorePiece() {
+  if (!route || !guiding.value || end.value) return
+  const saved = record(k, 'step')
+  const i = saved?.piece
+  if (saved?.value === props.step && i !== undefined && Number.isInteger(i) && i >= 0 && i < count.value)
+    focus.value = i
+}
+watch(focus, (i) => {
+  if (route && guiding.value && !end.value) change(k, 'step', props.step, i ?? null)
+})
+
 function compare() {
   comparing.value = !comparing.value
-  zoom.value = false
+  if (route) {
+    if (comparing.value) {
+      beforeCompare = camera.value
+      if (currentCamera.value === 'lower') camera.value = 'iso'
+    } else camera.value = beforeCompare
+  } else zoom.value = false
 }
 const count = computed(() => (props.work.added[props.step] ? sum(props.work.added[props.step]) : 0))
+const canFocus = computed(() => !props.work.images && !end.value && (!route || count.value > 1))
 const view = computed(() => ({
+  camera: route ? currentCamera.value : undefined,
   focus: comparing.value ? undefined : focus.value,
   measure: props.work.id === 'bridge' && props.step === 0,
   angle: angle.value,
@@ -163,6 +235,8 @@ watch(
   () => {
     comparing.value = false
     focus.value = undefined
+    camera.value = undefined
+    restorePiece()
     angle.value = 0
     zoom.value = false
     touch = undefined
@@ -172,7 +246,8 @@ watch(
 )
 onMounted(() => {
   window.addEventListener('keydown', keys)
-  stopWarm = warmWork(props.work)
+  if (route) restorePiece()
+  else stopWarm = warmWork(props.work)
 })
 onBeforeUnmount(() => {
   stopWarm?.()
@@ -220,7 +295,7 @@ onBeforeUnmount(() => {
       <div class="copy">
         <div class="eyebrow">
           {{ serial(work.number) }}　/　{{ pack.series[work.cat] }}　·　{{
-            paper ? '折纸' : work.flat ? '平面拼搭' : '立体拼搭'
+            route ? '参考尺寸 · 待实搭验证' : paper ? '折纸' : work.flat ? '平面拼搭' : '立体拼搭'
           }}
         </div>
         <div class="heading">
@@ -251,7 +326,7 @@ onBeforeUnmount(() => {
     <div class="play">
       <Sparkles color="#ef9616" />
       <div>
-        <h3>再试一招</h3>
+        <h3>{{ route ? '推车试一试' : '再试一招' }}</h3>
         {{ work.play }}
       </div>
       <button class="outline" @click="change(k, 'done', done ? 0 : 1)">
@@ -270,7 +345,7 @@ onBeforeUnmount(() => {
       />
     </div>
   </template>
-  <section class="guide" v-else>
+  <section class="guide" :class="{ railGuide: route }" v-else>
     <div class="guideHead">
       <button class="outline" @click="emit('close')" aria-label="退出跟搭"><X /></button
       ><strong v-if="end">{{ work.name }}</strong>
@@ -303,6 +378,16 @@ onBeforeUnmount(() => {
       @touchcancel="touch = undefined"
     >
       <div class="canvas">
+        <div class="cameras" v-if="route">
+          <button
+            v-for="[id, label] of cameras"
+            :key="id"
+            :aria-pressed="currentCamera === id"
+            @click="camera = id"
+          >
+            {{ label }}
+          </button>
+        </div>
         <div class="stage" ref="stage" :class="{ zoom }">
           <Artwork :work="work" :view="view" :demo="demo" />
         </div>
@@ -314,16 +399,30 @@ onBeforeUnmount(() => {
       <div v-else-if="!end" class="instruction" aria-live="polite" aria-atomic="true">
         <div class="number">{{ step + 1 }}</div>
         <h1>{{ work.steps[step][0] }}</h1>
-        <Materials :pack="pack" :counts="work.added[step]" />
-        <p>{{ work.steps[step][1] }}</p>
-        <div class="legend" v-if="focus !== undefined"><span>只看这一片</span></div>
+        <Materials
+          :pack="pack"
+          :counts="route && focus !== undefined ? counts([route.groups[step][focus]]) : work.added[step]"
+          :down="route?.groups[step][focus ?? 0] === 'down'"
+        />
+        <p>{{ railInstruction }}</p>
+        <div class="railKey" v-if="route">
+          <template v-if="currentCamera === 'lower' && bridgeStep(route, step)"
+            >上层已隐藏，点「立体」继续搭</template
+          >
+          <template v-else-if="currentCamera === 'side'">参考净高 · 请按实物复核</template>
+          <template v-else-if="currentCamera === 'iso' && route.type !== 'crossing' && !work.flat"
+            >蓝边是新增，绿色支撑另备</template
+          >
+          <template v-else>蓝边是新增，虚线是空位</template>
+        </div>
+        <div class="legend" v-else-if="focus !== undefined"><span>只看这一片</span></div>
         <div class="legend" v-else-if="pack.renderer === 'magnets'">
           <span>本步新增</span><span>已经搭好</span>
         </div>
       </div>
       <div v-else class="instruction" aria-live="polite" aria-atomic="true">
         <PartyPopper :size="56" color="#f8ac17" />
-        <h1>{{ paper ? '折好啦！' : '搭好啦！' }}</h1>
+        <h1>{{ route ? '推车试一试' : paper ? '折好啦！' : '搭好啦！' }}</h1>
         <p>{{ work.play }}</p>
       </div>
     </div>
@@ -331,25 +430,75 @@ onBeforeUnmount(() => {
       <button class="primary" @click="compare"><ArrowLeft />回到第 {{ step + 1 }} 步</button>
     </div>
     <div v-else-if="focus !== undefined" class="pager split">
-      <button class="outline" @click="backward" aria-label="上一片">
-        <ChevronLeft />{{ focus ? '上一片' : '总图' }}
+      <button class="outline" @click="backward" :aria-label="'上一' + pieceUnit">
+        <ChevronLeft />{{ focus ? '上一' + pieceUnit : '总图' }}
       </button>
       <button class="focusToggle" @click="focus = undefined" aria-label="返回总图">
         <X />{{ focus + 1 }} / {{ count }}
       </button>
-      <button class="primary" @click="forward" aria-label="下一片">
-        {{ focus + 1 === count ? '总图' : '下一片' }}<ChevronRight />
+      <button class="primary" @click="forward" :aria-label="'下一' + pieceUnit">
+        {{ focus + 1 === count ? '总图' : '下一' + pieceUnit }}<ChevronRight />
       </button>
     </div>
-    <div v-else class="pager" :class="{ split: !work.images && !end }">
-      <button class="outline" :disabled="!step" @click="backward"><ArrowLeft />上一步</button>
-      <button class="focusToggle" v-if="!work.images && !end" @click="focus = 0" data-test="focus">
-        <ScanSearch />{{ count > 1 ? '逐片看' : '看位置' }}
+    <div v-else class="pager" :class="{ split: canFocus }">
+      <button class="outline" :disabled="!step" @click="backward">
+        <ArrowLeft />{{ route ? '上一段' : '上一步' }}
+      </button>
+      <button class="focusToggle" v-if="canFocus" @click="focus = 0" data-test="focus">
+        <ScanSearch />{{ route ? '逐块看' : count > 1 ? '逐片看' : '看位置' }}
       </button>
       <button class="primary" @click="forward" data-test="next">
-        {{ end ? '完成' : step + 1 === work.steps.length ? '看成品' : '下一步'
+        {{ end ? '完成' : step + 1 === work.steps.length ? '看成品' : route ? '下一段' : '下一步'
         }}<Check v-if="end" /><ArrowRight v-else />
       </button>
     </div>
   </section>
 </template>
+
+<style scoped>
+.cameras {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 0 0;
+}
+.cameras button {
+  padding: 4px clamp(6px, 1.3vw, 24px);
+  font-size: clamp(14px, 1.45vw, 21px);
+  color: #456384;
+}
+.cameras button[aria-pressed='true'] {
+  background: #1f60d3;
+  color: white;
+}
+.railKey {
+  color: #365d91;
+  font-size: clamp(13px, 1.4vw, 18px);
+}
+@media (orientation: portrait) {
+  .railGuide .guideHead .controls {
+    position: static;
+  }
+  .railGuide .canvas .stage:not(.zoom) > .artwork {
+    padding: 2%;
+  }
+  .railGuide .guideHead {
+    gap: 6px;
+  }
+  .railGuide .progress {
+    gap: 2px;
+    margin: 0;
+  }
+}
+@media (max-width: 540px), (max-height: 540px) {
+  .cameras {
+    gap: 0;
+  }
+  .cameras button {
+    padding: 3px 7px;
+  }
+  .railGuide .instruction .materials {
+    font-size: 14px;
+  }
+}
+</style>

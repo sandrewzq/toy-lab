@@ -29,7 +29,8 @@ async function ui(label) {
 async function snapshot() {
   await sleep(700)
   assert.equal(shell('pidof', pkg), pid, '正式包退出或重启')
-  shell('uiautomator', 'dump', tmp)
+  // A cold WebView can have no accessibility root for the first sample.
+  if (!shell('uiautomator', 'dump', tmp).includes(tmp)) return ''
   const xml = shell('cat', tmp)
   return xml
 }
@@ -63,6 +64,7 @@ try {
   for (const [name, featured] of [
     ['磁力片', '彩虹城堡'],
     ['折纸', '折纸小船'],
+    ['木质轨道', '立体跨线桥'],
   ]) {
     tap(home, name)
     const gallery = await ui(featured)

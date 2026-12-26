@@ -74,6 +74,8 @@ export async function audit(root: string, pilotRoot?: string, archive = false) {
         const w: Work = read(current)
         const sidecar = join(dir, 'review', id + '.json')
         const record: RecordData = !drafts && existsSync(sidecar) ? read(sidecar) : {}
+        if (p.id === 'railway' && p.renderer === 'railway' && !record.source)
+          record.source = 'scripts/railway.ts'
         if (drafts)
           record.source =
             id === 'fish-fan'
@@ -105,8 +107,14 @@ export async function audit(root: string, pilotRoot?: string, archive = false) {
           path: current,
           source: record.source || '',
           steps: Array.isArray(w.steps) ? w.steps : [],
-          materials: p.materials.map((m, k) => m + ' × ' + w.needs?.[k] + p.unit).join('　'),
-          pieces: w.pieces?.length || 0,
+          materials: p.materials
+            .map((m, k) => {
+              const n = w.needs?.[k] ?? 0
+              return n ? m + ' × ' + n + p.unit : ''
+            })
+            .filter(Boolean)
+            .join('　'),
+          pieces: w.route ? w.route.groups.flat().length : w.pieces?.length || 0,
           issues,
           automatic,
           physical: p.id === 'origami' ? '待复折' : '待实搭',

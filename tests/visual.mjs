@@ -17,7 +17,7 @@ if (current) {
     variants.push({ work, view: {} })
     work.steps.forEach((_, step) => variants.push({ work, view: { step, shadow: false } }))
   }
-  assert.equal(variants.length, 664)
+  assert.equal(variants.length, 692)
 } else {
   const { checks } = await load('tests/baseline.json')
   for (const { id, examples } of checks) {

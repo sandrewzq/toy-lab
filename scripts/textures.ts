@@ -6,12 +6,14 @@ const dir = 'public'
 const output = `${dir}/tiles.json`
 async function upToDate() {
   try {
-    const [target, renderer, script] = await Promise.all([
+    const [target, ...sources] = await Promise.all([
       stat(output),
       stat('src/renderers/magnets.ts'),
+      stat('src/renderers/chassis.ts'),
+      stat('src/shapes.ts'),
       stat('scripts/textures.ts'),
     ])
-    return target.mtimeMs >= Math.max(renderer.mtimeMs, script.mtimeMs)
+    return target.mtimeMs >= Math.max(...sources.map((file) => file.mtimeMs))
   } catch {
     return false
   }
@@ -23,9 +25,9 @@ if (await upToDate()) {
   const { start, size } = tileBounds
   const pixels = size * 5
   await mkdir(dir, { recursive: true })
-  for (const { id, color, sides } of tiles) {
+  for (const { id, color, shape } of tiles) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}"
-               viewBox="${start} ${start} ${size} ${size}">${plastic(color, sides)}</svg>`
+               viewBox="${start} ${start} ${size} ${size}">${plastic(color, shape)}</svg>`
     const bytes = await sharp(Buffer.from(svg)).webp({ lossless: true, effort: 2 }).toBuffer()
     textures[id] = bytes.toString('base64')
   }

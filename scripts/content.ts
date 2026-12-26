@@ -2,6 +2,9 @@ import { readFile, writeFile, mkdir, readdir, rename } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
+import { existsSync } from 'node:fs'
+import { pack as wood, works as routes } from './railway'
+import { railway } from '../src/railway/draw'
 import sharp from 'sharp'
 import type { Pack, Work, Card, Catalog } from '../src/types'
 import { validatePack, validateWork, validateCatalog } from '../src/validate'
@@ -38,6 +41,8 @@ export async function generate(root: string, verify = false) {
           .replace('><', '>' + tiles + '<')
           .replaceAll('<use href=', '<use xlink:href=')
         src = Buffer.from(svg)
+      } else if (pack.renderer === 'railway') {
+        src = Buffer.from(railway(b.route!).replace('<svg ', '<svg width="940" height="630" '))
       } else {
         const images = await Promise.all(b.images!.map((f) => readFile(join(dir, 'assets', f))))
         for (const img of images) {
@@ -95,5 +100,27 @@ export async function generate(root: string, verify = false) {
   else if (JSON.stringify(packs) !== JSON.stringify(await json(manifest))) throw Error('包清单需要更新')
   return packs
 }
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url)
-  await generate(process.env.CONTENT_DIR || 'content', process.argv.includes('--check'))
+export async function prepareRailway(root: string, verify: boolean) {
+  const dir = join(root, wood.id)
+  if (!verify) await mkdir(join(dir, 'works'), { recursive: true })
+  async function sync(name: string, value: Pack | Work) {
+    const file = join(dir, name)
+    const raw = JSON.stringify(value)
+    if (existsSync(file) && (await readFile(file, 'utf8')) === raw) return
+    if (verify) throw Error('木质轨道内容需要更新，请运行 npm run content')
+    await atomic(file, raw)
+  }
+  await sync('pack.json', wood)
+  for (const work of routes) await sync('works/' + work.id + '.json', work)
+}
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const root = process.env.CONTENT_DIR || 'content'
+  const verify = process.argv.includes('--check')
+  // Keep independent examples and review snapshots on the generic generate() path.
+  if (
+    !process.env.CONTENT_DIR &&
+    ['magnets', 'origami'].every((id) => existsSync(join(root, id, 'pack.json')))
+  )
+    await prepareRailway(root, verify)
+  await generate(root, verify)
+}
