@@ -82,8 +82,8 @@ try {
   shell('wm', 'user-rotation', 'lock', '0')
   const pid = await start()
   check(
-    '首页 80 件，详情和图纸未创建',
-    await read('document.querySelectorAll(".card").length===80&&!document.querySelector(".toy,#paper")'),
+    '磁力片图鉴 79 件，详情未创建',
+    await read('document.querySelectorAll(".card").length===79&&!document.querySelector(".toy")'),
   )
   await shot(phone ? 'home' : 'landscape')
   await tap('[data-test=hero]')
@@ -110,6 +110,14 @@ try {
   await tap('[data-test=next]')
   check('左滑和连续翻步', (await text('.number')) === '4')
   await verifyLayout()
+  await tap('[data-test=focus]')
+  await wait('.landing')
+  check('逐片查看不改主步骤', (await text('.number')) === '4')
+  await tap('[aria-label=返回总图]')
+  await tap('[aria-label=对照成品]')
+  await wait('[aria-label=回到本步]')
+  check('随时对照城堡成品', await read("document.querySelectorAll('.guide use').length===46"))
+  await tap('[aria-label=回到本步]')
   await shot(phone ? 'portrait' : 'guide')
   await tap('[data-test=turn]')
   await tap('[aria-label=放大]')
@@ -142,7 +150,7 @@ try {
   check('继续搭回到第 4 步', (await text('.number')) === '4')
   await rotate(phone)
   check('旋转设备后进度保持', (await text('.number')) === '4' && hold())
-  for (let i = 0; i < 6; i++) await tap('[data-test=next]')
+  for (let i = 0; i < 18; i++) await tap('[data-test=next]')
   await wait('.detail')
   await back()
   await wait('[data-id=castle] .made')
@@ -168,22 +176,6 @@ try {
     ),
   )
   await rotate(phone)
-  await tap('[data-id=castle] .cardLink')
-  await tap('[aria-label=打印本篇]')
-  await tap('[data-test=print]')
-  await delay(2000)
-  check(
-    '进入安卓打印预览',
-    shell('dumpsys', 'window')
-      .split('\n')
-      .some((s) => s.includes('mCurrentFocus') && s.includes('printspooler')),
-  )
-  await shot('print')
-  await back()
-  await wait('.detail')
-  check('退出打印释放图纸', await read('!document.querySelector("#paper")'))
-  await back()
-  await wait('.grid')
   const library = await read(`(async () => {
     const cards=[...document.querySelectorAll('.card')]
     const totals={works:0,images:0,steps:0,pieces:0}
@@ -204,7 +196,7 @@ try {
   })()`)
   check(
     '全库作品和缩略图离线可读',
-    library.works === 80 && library.images === 80 && library.steps === 436 && library.pieces === 1646,
+    library.works === 79 && library.images === 79 && library.steps === 585 && library.pieces === 1608,
   )
   writeFileSync(output + '-library.json', JSON.stringify(library))
   const poses = []
@@ -231,6 +223,28 @@ try {
     poses.every(([, n]) => n === 3),
   )
   writeFileSync(output + '-motions.json', JSON.stringify(poses))
+  await back()
+  await wait('[data-pack=origami]')
+  await shot('desk')
+  await tap('[data-pack=origami]')
+  await tap('[data-id=boat] .cardLink')
+  await tap('[data-test=start]')
+  for (let i = 1; i <= 17; i++) {
+    await wait('.guide img')
+    await read('document.querySelector(".guide img").decode().then(()=>true)')
+    assert((await read('document.querySelector(".guide img").src')).endsWith('/boat-' + i + '.webp'))
+    if (i === 3) await shot('origami')
+    if (i < 17) await tap('[data-test=next]')
+  }
+  check('折纸小船十七步插图离线解码', true)
+  await back()
+  await wait('.detail')
+  await back()
+  await wait('.gallery')
+  await back()
+  await tap('.resume')
+  await wait('.number')
+  check('跨包继续折纸', (await text('.number')) === '17')
   check(
     '所有资源均来自安装包',
     await read(

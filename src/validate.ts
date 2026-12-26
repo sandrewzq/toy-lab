@@ -27,13 +27,31 @@ export function validatePack(p: Pack) {
   for (const a of [p.order, p.series, p.materials])
     check(Array.isArray(a) && a.length && a.every(str) && new Set(a).size === a.length, '重复或空列表')
   check(p.order.every(validId) && p.order.includes(p.featured), '作品编号或推荐')
+  if (p.legacySteps !== undefined) {
+    check(
+      p.legacySteps && typeof p.legacySteps === 'object' && !Array.isArray(p.legacySteps),
+      '进度映射表',
+    )
+    for (const [id, map] of Object.entries(p.legacySteps)) {
+      check(
+        p.order.includes(id) &&
+          Array.isArray(map) &&
+          map.length > 0 &&
+          map.length < 99 &&
+          map[0] === 0 &&
+          map.every((n, i) => qty(n) && (!i || n >= map[i - 1])),
+        '进度映射 ' + id,
+      )
+    }
+  }
   check(p.renderer !== 'magnets' || p.materials.length === 2, '磁力片材料')
 }
 function common(p: Pack, b: Omit<Card, 'length' | 'version'>, index: number) {
   check(
     validId(b.id) &&
       b.id === p.order[index] &&
-      b.number === index + 1 &&
+      qty(b.number) &&
+      b.number > 0 &&
       str(b.name) &&
       typeof b.keywords === 'string',
     '作品顺序',
@@ -51,8 +69,10 @@ function common(p: Pack, b: Omit<Card, 'length' | 'version'>, index: number) {
 export function validateCatalog(p: Catalog) {
   validatePack(p)
   check(p.items.length === p.order.length && str(p.revision), '索引长度')
+  check(new Set(p.items.map((b) => b.number)).size === p.items.length, '作品编号重复')
   p.items.forEach((b, i) => {
     common(p, b, i)
+    check((p.legacySteps?.[b.id]?.at(-1) ?? 0) < b.length, '进度落点')
     check(str(b.version) && qty(b.length) && b.length > 0, '版本或步骤数')
   })
 }

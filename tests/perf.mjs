@@ -14,7 +14,9 @@ await run(async (browser, base) => {
           performance.setResourceTimingBufferSize(600)
           window.readyAt = new Promise((resolve) => {
             const observer = new MutationObserver(() => {
-              if (document.querySelectorAll('.card').length !== 80) return
+              const original = location.pathname === '/original.html'
+              if (!original) document.querySelector('[data-pack=magnets]')?.click()
+              if (document.querySelectorAll('.card').length !== (original ? 80 : 79)) return
               observer.disconnect()
               const imgs = [...document.images].filter((x) => x.getBoundingClientRect().top < innerHeight)
               Promise.all(imgs.map((x) => x.decode())).then(() =>

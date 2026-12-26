@@ -3,6 +3,8 @@ import { run } from './serve.mjs'
 import { strict as assert } from 'node:assert'
 import { writeFile } from 'node:fs/promises'
 
+const quick = process.argv.includes('--quick')
+const quickSample = ['fish', 'star', 'castle', 'treasure', 'slide', 'town']
 const devices = [
   [320, 480],
   [320, 568],
@@ -20,12 +22,19 @@ const devices = [
   [768, 1024],
   [800, 1280],
 ]
-const viewports = devices.flatMap(([w, h]) => [
-  [w, h],
-  [h, w],
-])
+const viewports = quick
+  ? [
+      [360, 640],
+      [640, 360],
+      [800, 1280],
+      [1280, 800],
+    ]
+  : devices.flatMap(([w, h]) => [
+      [w, h],
+      [h, w],
+    ])
 
-async function inspect() {
+async function inspect(sample) {
   const q = (s) => document.querySelector(s)
   const all = (s) => [...document.querySelectorAll(s)]
   const view = [innerWidth, innerHeight]
@@ -62,6 +71,13 @@ async function inspect() {
     q(s).click()
     await Promise.resolve()
   }
+  const until = async (fn) => {
+    for (let i = 0; i < 400; i++) {
+      if (fn()) return
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    throw Error('condition timeout on ' + location.hash)
+  }
   function touch(selector, visible = true) {
     for (const el of all(selector)) {
       const r = el.getBoundingClientRect()
@@ -77,36 +93,38 @@ async function inspect() {
     }
   }
   const bounds = () => check(document.documentElement.scrollWidth <= view[0] + 1, 'page width')
+  await wait('[data-pack=magnets]')
+  touch('.sticker', false)
+  bounds()
+  await tap('[data-pack=magnets]')
   await wait('.card')
   const cards = all('.card').map((card) => ({
     id: card.dataset.id,
     name: card.querySelector('strong').textContent,
   }))
   const count = cards.length
-  check(count === 80 && new Set(cards.map((c) => c.id)).size === 80, 'catalog')
+  check(count === 79 && new Set(cards.map((c) => c.id)).size === 79, 'catalog')
+  const targets = sample ? sample.map((id) => cards.find((c) => c.id === id)).filter(Boolean) : cards
   touch('header button')
   touch('.hero .primary')
   touch('.tools button', false)
   bounds()
-  for (const trigger of [
-    '.searchRow button',
-    'nav [aria-label=读图指南]',
-    'nav [aria-label=打印图纸]',
-    'nav .settings',
-  ]) {
+  for (const trigger of ['.searchRow button', 'nav [aria-label=读图指南]', 'nav .settings']) {
     await tap(trigger)
     await wait('dialog[open]')
     const el = q('dialog')
     check(el.scrollWidth <= el.clientWidth + 1, trigger + ' dialog')
     await tap('.modalTitle button')
   }
-  await tap('.cardLink')
+  if (sample) await tap('[data-id="' + targets[0].id + '"] .cardLink')
+  else await tap('.cardLink')
   let steps = 0,
+    expectedSteps = 0,
     minDrawing = Infinity,
     minWidth = Infinity,
     minSlider = Infinity
-  for (let i = 0; i < count; i++) {
-    await wait('.detail', cards[i])
+  for (let i = 0; i < targets.length; i++) {
+    await wait('.detail', targets[i])
     work = location.hash.split('/').pop()
     step = 0
     bounds()
@@ -120,6 +138,7 @@ async function inspect() {
       touch('.motion input')
     }
     const n = all('.preview').length
+    expectedSteps += n
     await tap('.preview')
     await wait('.guide')
     for (let j = 0; j <= n; j++) {
@@ -145,10 +164,74 @@ async function inspect() {
     }
     await tap('.guideHead > button')
     await wait('.detail')
-    if (i + 1 < count) await tap('[aria-label=下一个作品]')
+    if (i + 1 < targets.length) {
+      if (sample) {
+        await tap('.crumb > button')
+        await until(() => !q('.detail') && q('.grid'))
+        await tap('[data-id="' + targets[i + 1].id + '"] .cardLink')
+      } else await tap('[aria-label=下一个作品]')
+    }
   }
-  check(steps === 436, 'step count')
-  return { view, count, steps, minDrawing, minWidth, minSlider, failures }
+  check(steps === expectedSteps, 'step count')
+  if (!sample) check(steps === 585, 'full step count')
+  await tap('.brand')
+  await wait('[data-pack=origami]')
+  await tap('[data-pack=origami]')
+  const paperWorks = [
+    ['boat', 17],
+    ['airplane', 8],
+    ['envelope', 6],
+    ['fan', 6],
+    ['shirt', 7],
+    ['hat', 6],
+    ['wallet', 5],
+    ['house', 5],
+    ['dog', 5],
+    ['crane', 9],
+    ['coaster', 4],
+    ['bookmark', 4],
+    ['sailboat', 4],
+  ]
+  let paperSteps = 0
+  for (const [i, [id, expected]] of paperWorks.entries()) {
+    work = id
+    if (!i) {
+      await wait('[data-id=' + id + '] .cardLink')
+      await tap('[data-id=' + id + '] .cardLink')
+    } else {
+      await wait('.detail')
+      await tap('.crumb > button')
+      await until(() => !q('.detail') && q('.grid'))
+      await tap('[data-id=' + id + '] .cardLink')
+    }
+    await wait('.detail')
+    const stepsHere = all('.preview').length
+    check(stepsHere === expected, id + ' step count')
+    paperSteps += stepsHere
+    await tap('[data-test=start]')
+    await wait('.guide img')
+    for (step = 1; step <= stepsHere; step++) {
+      const img = q('.guide img')
+      await img.decode()
+      check(img.src.endsWith(id + '-' + step + '.webp'), id + ' diagram order')
+      const caption = q('.instruction')
+      check(
+        caption.scrollWidth <= caption.clientWidth + 1 && caption.scrollHeight <= caption.clientHeight + 1,
+        'paper instructions',
+      )
+      const r = img.getBoundingClientRect()
+      check(r.width > 200 && r.height > 135, 'paper drawing')
+      touch('.guideHead button')
+      touch('.pager button')
+      bounds()
+      await tap('[data-test=next]')
+    }
+    check(!q('.number'), id + ' paper complete')
+    await tap('.guideHead > button')
+    await wait('.detail')
+  }
+  check(paperSteps === 86, 'paper total steps')
+  return { view, count, steps, paperSteps, expectedSteps, minDrawing, minWidth, minSlider, failures }
 }
 
 await run(async (browser, base) => {
@@ -159,7 +242,7 @@ await run(async (browser, base) => {
     try {
       page.on('pageerror', (e) => errors.push(e.message))
       await page.goto(base)
-      const r = await page.evaluate(inspect)
+      const r = await page.evaluate(inspect, quick ? quickSample : null)
       console.log(
         width + '×' + height,
         r.count,
@@ -175,7 +258,7 @@ await run(async (browser, base) => {
     }
   }
   await writeFile(
-    'reports/layouts.json',
+    'reports/' + (quick ? 'layouts-quick.json' : 'layouts.json'),
     JSON.stringify({ chrome: browser.version(), results, errors }, null, 2),
   )
   assert.deepEqual(errors, [])

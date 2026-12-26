@@ -8,7 +8,15 @@ import {
   ArrowRight,
   ChevronRight,
   Heart,
-  Star,
+  Bookmark,
+  PawPrint,
+  Car,
+  Castle,
+  Rocket,
+  Coffee,
+  Settings2,
+  Leaf,
+  Sailboat,
   SlidersHorizontal,
   Search,
   LayoutGrid,
@@ -19,6 +27,17 @@ import {
   RotateCcw,
   Play,
 } from 'lucide-vue-next'
+const categoryIcons: Record<string, typeof Shapes> = {
+  基础启蒙: Shapes,
+  动物世界: PawPrint,
+  恐龙时代: Leaf,
+  交通工具: Car,
+  建筑天地: Castle,
+  太空探索: Rocket,
+  生活物品: Coffee,
+  创意机关: Settings2,
+  水上乐园: Sailboat,
+}
 const props = defineProps<{ pack: Catalog; filter: Filters; active: boolean }>()
 const emit = defineEmits<{ open: [item: Card, go?: boolean]; refine: []; results: [items: Card[]] }>()
 const k = (b: Card) => key(props.pack, b)
@@ -78,12 +97,15 @@ function reflow() {
   if (chosen && props.filter.cat >= 0) reveal(chosen, 'auto')
   if (remembered?.isConnected) remembered.scrollIntoView({ block: 'center' })
 }
+function calmMotion() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 function top() {
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  window.scrollTo({ top: 0, behavior: calmMotion() ? 'auto' : 'smooth' })
 }
 function pickSeries(i: number, e: MouseEvent) {
   props.filter.cat = i
-  reveal(e.currentTarget as HTMLElement, 'smooth')
+  reveal(e.currentTarget as HTMLElement, calmMotion() ? 'auto' : 'smooth')
 }
 function reveal(btn: HTMLElement, behavior: ScrollBehavior) {
   const rail = series.value!
@@ -101,7 +123,7 @@ function open(b: Card, go = false, fromHero = false) {
   emit('open', b, go)
 }
 
-defineExpose({ available })
+defineExpose({ available, rememberPosition })
 function restore() {
   if (!props.active || !series.value || !grid.value) return
   series.value.scrollLeft = props.filter.x
@@ -129,6 +151,13 @@ watch(
   (active) => (active ? restore() : suspend()),
   { flush: 'post' },
 )
+function rememberPosition() {
+  if (props.active) {
+    props.filter.y = scrollY
+    props.filter.x = series.value?.scrollLeft || 0
+    props.filter.origin = undefined
+  }
+}
 onBeforeUnmount(suspend)
 </script>
 <script lang="ts">
@@ -168,10 +197,10 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
   <section v-if="!filter.list" v-show="active" class="hero" :style="{ '--paper': feature.bg }">
     <div class="heroCopy">
       <span class="badge"
-        ><component :is="resume ? Play : Star" :size="17" fill="currentColor" />{{
+        ><component :is="resume ? Play : Bookmark" :size="17" fill="currentColor" />{{
           resume
-            ? '继续搭 · 第 ' + Math.min(value(k(feature), 'step') + 1, feature.length) + ' 步'
-            : '本册推荐'
+            ? '继续玩 · 第 ' + Math.min(value(k(feature), 'step') + 1, feature.length) + ' 步'
+            : '今天试一试'
         }}</span
       >
       <h1>{{ feature.name }}</h1>
@@ -182,11 +211,10 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
         ><span>{{ feature.length }} 步</span>
       </div>
       <button class="primary" data-test="hero" @click="open(feature, !!resume, true)">
-        {{ resume ? '继续搭' : '开始拼搭' }} <ArrowRight />
+        {{ resume ? '继续玩' : '打开教程' }} <ArrowRight />
       </button>
     </div>
     <div class="landscape" @click="open(feature, !!resume, true)">
-      <img class="sky" src="/scene.svg" alt="" />
       <img class="heroToy" :alt="feature.name" fetchpriority="high" :src="photo(feature)" />
     </div>
   </section>
@@ -194,10 +222,10 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
     <div class="tools">
       <h2>
         <LayoutGrid :size="28" color="#3267ed" />{{
-          filter.list === 'saved' ? '我的收藏' : filter.list === 'done' ? '已完成' : '拼搭图鉴'
+          filter.list === 'saved' ? '我的收藏' : filter.list === 'done' ? '已完成' : pack.name + '图鉴'
         }}<small>{{ available.length }}</small>
       </h2>
-      <div class="switch">
+      <div class="switch" v-if="pack.renderer === 'magnets'">
         <button
           v-for="(name, i) of ['全部', '平面', '立体']"
           :key="name"
@@ -228,7 +256,7 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
         :aria-pressed="filter.cat === i - 1"
         @click="pickSeries(i - 1, $event)"
       >
-        {{ name }}
+        <component :is="categoryIcons[name] ?? LayoutGrid" aria-hidden="true" />{{ name }}
       </button>
     </div>
     <div v-if="limits.length || filter.list" class="applied">

@@ -35,7 +35,9 @@ android {
         }
         getByName("release") {
             isMinifyEnabled = true
+            // Keep enum lookups, JNI and JavascriptInterface methods used by Tauri.
             proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
                 *fileTree(".") {
                   include("**/*.pro")
                   exclude("build/**")

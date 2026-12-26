@@ -11,6 +11,7 @@ export interface Pack {
   unit: string
   featured: string
   order: string[]
+  legacySteps?: Record<string, number[]>
 }
 export interface Card {
   id: string

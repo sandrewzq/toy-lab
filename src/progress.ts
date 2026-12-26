@@ -1,6 +1,7 @@
+import type { Catalog } from './types'
 import { reactive, ref } from 'vue'
 export type Field = 'step' | 'favorite' | 'done'
-type RecordValue = { value: number; at: number }
+type RecordValue = { value: number; at: number; edition?: number; restart?: boolean }
 const name = 'toy-lab:device:v1'
 interface AndroidProgress {
   read(): string | null
@@ -25,8 +26,29 @@ function load(): Record<string, RecordValue> {
 const state = reactive(load())
 export const record = (key: string, f: Field) => state[key + ':' + f]
 export const value = (key: string, f: Field) => record(key, f)?.value ?? 0
+// A step is the current instruction. Only pieces from earlier steps are known to be in place.
+export function remapLegacy(records: Record<string, RecordValue>, packs: Catalog[]) {
+  let changed = false
+  for (const p of packs) {
+    for (const [id, map] of Object.entries(p.legacySteps ?? {})) {
+      const k = p.id + '/' + id + ':step'
+      const saved = records[k]
+      if (!saved || saved.edition !== undefined) continue
+      const value = map[saved.value] ?? 0
+      records[k] = { value, at: saved.at, edition: 1, restart: value === 0 && saved.value > 0 }
+      changed = true
+    }
+  }
+  return changed
+}
+export function upgradeProgress(packs: Catalog[]) {
+  if (remapLegacy(state, packs)) persist()
+}
 export function change(key: string, field: Field, value: number) {
-  state[key + ':' + field] = { value, at: Date.now() }
+  state[key + ':' + field] = { value, at: Date.now(), ...(field === 'step' ? { edition: 1 } : {}) }
+  persist()
+}
+function persist() {
   try {
     const snapshot = JSON.stringify(state)
     if (android) {

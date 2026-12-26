@@ -42,8 +42,13 @@ export function fetchWork(p: Catalog, c: Card) {
 }
 async function readWork(p: Catalog, c: Card) {
   const w = await read<Work>(prefix(p) + 'works/' + c.id + '.json')
-  validateWork(p, w, c.number - 1)
-  if (c.length !== w.steps.length || c.name !== w.name || String(c.needs) !== String(w.needs))
+  validateWork(p, w, p.order.indexOf(c.id))
+  if (
+    w.number !== c.number ||
+    c.length !== w.steps.length ||
+    c.name !== w.name ||
+    String(c.needs) !== String(w.needs)
+  )
     throw Error('索引内容不匹配')
   if (p.renderer === 'pictures') w.images = w.images!.map((f) => prefix(p) + 'assets/' + f)
   return w

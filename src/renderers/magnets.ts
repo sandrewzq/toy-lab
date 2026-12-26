@@ -10,7 +10,8 @@ export interface View {
   shadow?: boolean
   demo?: number
   separatePath?: boolean
-  paper?: 'ink' | 'mono'
+  focus?: number
+  measure?: boolean
 }
 const sqrt3 = Math.sqrt(3) / 2
 export const palette: Record<string, string[]> = {
@@ -127,24 +128,25 @@ export function plastic(name: string, n: number) {
       '" stroke="' +
       dark +
       '" stroke-width="1.05" stroke-linecap="round" opacity=".58"/>'
-    for (const x of [21, 62]) {
+    for (const x of [13, 58]) {
       svg +=
         '<rect x="' +
         x +
-        '" y="3.3" width="17" height="4.8" rx="1" fill="' +
+        '" y="2.1" width="29" height="4.8" rx=".94" fill="' +
         dark +
         '"/><rect x="' +
-        (x + 0.45) +
-        '" y="3.8" width="16.1" height="3.7" rx=".7" fill="' +
+        (x + 0.42) +
+        '" y="2.58" width="28.16" height="3.84" rx=".55" fill="' +
         (gray ? '#90a1ac' : '#203047') +
         '" opacity="' +
         (gray ? 0.48 : 0.83) +
         '"/><path d="M' +
         (x + 1) +
-        ' 4.4h15" stroke="white" stroke-width=".85" opacity=".45"/>'
+        ' 3.22h27" stroke="white" stroke-width=".85" opacity=".29"/>'
     }
     svg +=
-      '<path d="M41 3h9M54 3h3" stroke="white" opacity=".82" stroke-linecap="round" stroke-width="1.25"/>'
+      '<path d="M43.5 2.9H47M53 2.9H56.5" stroke="white" opacity=".82" stroke-linecap="round" stroke-width="1.25"/>'
+    svg += `<g transform="translate(50 6.6)"><circle r="2.7" fill="white" fill-opacity=".54" stroke="${dark}" stroke-width=".65" stroke-opacity=".63"/><circle r="1.67" fill="${dark}" opacity=".2"/><circle cx="-.8" cy="-.9" r=".54" fill="white"/></g>`
     const p = mix(a, o, n === 3 ? 0.219 : 0.14)
     svg +=
       '</g><circle cx="' +
@@ -175,7 +177,7 @@ const shadowGradient =
   '<radialGradient id="shadow"><stop stop-color="#193358" stop-opacity=".27"/><stop offset=".66" stop-color="#244478" stop-opacity=".105"/><stop offset="1" stop-color="#193358" stop-opacity="0"/></radialGradient>'
 
 // Screen instances share one small bitmap per combination of shape and color.
-// Projection, depth ordering, edge highlighting, marks and print output remain vector-based.
+// Projection, depth ordering, edge highlighting and marks remain vector-based.
 export function screenDefs(textures: Record<string, string>) {
   const { start, size } = tileBounds
   const images = tiles
@@ -187,15 +189,11 @@ export function screenDefs(textures: Record<string, string>) {
     .join('')
   return `<svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden"><defs>${images}${shadowGradient}</defs></svg>`
 }
-export function defs(mode: 'screen' | 'ink' | 'mono' = 'screen') {
+export function defs() {
   return (
     '<svg class="stock" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden"><defs>' +
     Object.keys(palette)
-      .map((c) =>
-        mode === 'screen'
-          ? plastic(c, 4) + plastic(c, 3)
-          : [3, 4].map((n) => printTiles(c, n, mode === 'mono')).join(''),
-      )
+      .map((c) => plastic(c, 4) + plastic(c, 3))
       .join('') +
     shadowGradient +
     '</defs></svg>'
@@ -277,29 +275,63 @@ function camera(book: Work, step: number, angle: number) {
   ]
   return { project, ca, sa, sb }
 }
+function projectTiles(all: Piece[], project: (p: Vec) => Vec) {
+  return all
+    .map((f) => ({ ...f, box: [], v: f.p.map(project) }))
+    .filter((f) => Math.abs(det(f.v[0], f.v[1], f.v[2])) > 0.001)
+}
+
+// The offline reviewer needs the same camera, culling and paint order as the step viewer.
+export function stepLayers(book: Work, step: number, angle: number) {
+  const faces = projectTiles(book.pieces, camera(book, step, angle).project)
+    .filter((f) => f.step <= step)
+  return book.flat ? faces : paintOrder(faces)
+}
 // Sliding a ball changes only the trail. Reuse the board and all tile instances.
 export function ballLayer(book: Work, angle: number, t: number) {
   if (book.motion?.kind !== 'ball') return ''
   return trace(book.motion.path, t, camera(book, 99, angle).project)
 }
+const pictureCache = new WeakMap<Work, Map<string, string>>()
+const pictureCacheLimit = 64
+function cacheableView(book: Work, opts: View) {
+  const step = opts.step ?? 99
+  return !(step === 99 && book.motion && opts.demo !== undefined)
+}
+// Views the guide can reach for this work: every step at each allowed angle, plus the finished view.
+export function warmViews(book: Work): View[] {
+  if (book.images) return []
+  const angles = book.flat ? [0] : [0, 90, 180, 270]
+  const views: View[] = []
+  for (const angle of angles) {
+    for (let step = 0; step < book.steps.length; step++) views.push({ step, angle, shadow: false })
+    if (book.motion?.kind === 'ball') views.push({ angle, separatePath: true })
+    else if (!book.motion) views.push({ angle })
+  }
+  return views
+}
 export function picture(book: Work, opts: View = {}) {
-  const makingPaper = !!opts.paper,
-    blackWhite = opts.paper === 'mono',
-    id = book.id,
+  const id = book.id,
     flat = book.flat,
     castle = id === 'castle'
   const { step = 99, angle = 0, complete = false, shadow = true } = opts
   const dyn = step === 99 ? book.motion : null,
     t = opts.demo ?? dyn?.pose ?? 0
+  const cacheKey =
+    opts.focus === undefined && !opts.measure && cacheableView(book, opts)
+      ? [step, angle, complete ? 1 : 0, shadow ? 1 : 0, dyn ? t : 0, opts.separatePath ? 1 : 0].join('|')
+      : ''
+  if (cacheKey) {
+    const hit = pictureCache.get(book)?.get(cacheKey)
+    if (hit !== undefined) return hit
+  }
   const all = dyn ? move(book.pieces, dyn, t) : book.pieces
   const { project, ca, sa, sb } = camera(book, step, angle)
-  const faces = all
-    .map((f) => ({ ...f, box: [], v: f.p.map(project) }))
-    .filter((f) => Math.abs(det(f.v[0], f.v[1], f.v[2])) > 0.001)
+  const faces = projectTiles(all, project)
   const shown = faces.filter((f) => f.step <= step),
     verts = (step === 99 ? faces : shown).flatMap((f) => f.v)
-  if (dyn?.path && !makingPaper) verts.push(...dyn.path.map(project))
-  if (dyn && dyn.kind !== 'ball' && !makingPaper)
+  if (dyn?.path) verts.push(...dyn.path.map(project))
+  if (dyn && dyn.kind !== 'ball')
     for (const u of [0, 0.5, 1]) verts.push(...move(book.pieces, dyn, u).flatMap((f) => f.p.map(project)))
   let xs = verts.map((p) => p[0]),
     ys = verts.map((p) => p[1]),
@@ -307,9 +339,9 @@ export function picture(book: Work, opts: View = {}) {
     y = Math.min(...ys),
     w = Math.max(...xs) - x,
     h = Math.max(...ys) - y
-  const pad = dyn?.path && !makingPaper ? 21 : 5
+  const pad = dyn?.path ? 21 : 5
   let draw = ''
-  if (shadow && !flat && !makingPaper) {
+  if (shadow && !flat) {
     let ground = all
       .flatMap((f) => f.p)
       .filter((p) => p[2] <= 0.001)
@@ -340,7 +372,13 @@ export function picture(book: Work, opts: View = {}) {
         '" fill="url(#shadow)" opacity=".52"/>'
     }
   }
-  for (const { color, v, step: i, mark } of flat ? shown : paintOrder(shown)) {
+  // Keep the full camera frame. Ghost the context, then paint the selected tile last.
+  const additions = shown.filter((f) => f.step === step)
+  const focus = opts.focus === undefined ? undefined : additions[opts.focus]
+  const ordered = flat ? shown : paintOrder(shown)
+  const layers = focus ? [...ordered.filter((f) => f !== focus), focus] : ordered
+  for (const face of layers) {
+    const { color, v, step: i, mark } = face
     const old = i < step && step !== 99 && !complete,
       n = v.length,
       k = old ? 'old' : color
@@ -351,26 +389,24 @@ export function picture(book: Work, opts: View = {}) {
     const pts = xy(v.map((p) => p.slice(0, 2)))
     const inc = step !== 99 && !old && !complete
     const edge = palette[k][1]
-    draw += '<g>'
-    if (!makingPaper)
-      draw +=
-        '<polygon points="' +
-        pts +
-        '" transform="translate(.4 ' +
-        (flat ? 2.8 : 1.45) +
-        ')" fill="' +
-        edge +
-        '" stroke="' +
-        edge +
-        '" stroke-width=".65" stroke-linejoin="round" opacity=".83"/>'
+    draw += !focus
+      ? '<g>'
+      : face === focus
+        ? '<g class="landing">'
+        : i === step
+          ? '<g opacity=".16">'
+          : '<g opacity=".54">'
     draw +=
-      '<use href="#' +
-      (makingPaper ? (blackWhite ? 'mono' : 'ink') : '') +
-      k +
-      n +
-      '" transform="matrix(' +
-      mat +
-      ')"/>'
+      '<polygon points="' +
+      pts +
+      '" transform="translate(.4 ' +
+      (flat ? 2.8 : 1.45) +
+      ')" fill="' +
+      edge +
+      '" stroke="' +
+      edge +
+      '" stroke-width=".65" stroke-linejoin="round" opacity=".83"/>'
+    draw += '<use href="#' + k + n + '" transform="matrix(' + mat + ')"/>'
     if (mark && step === 99) {
       const [kind, mx, my] = mark
       draw +=
@@ -389,20 +425,26 @@ export function picture(book: Work, opts: View = {}) {
         '<polygon points="' +
         pts +
         '" fill="none" stroke="#172946" stroke-width="2" stroke-linejoin="round"/>'
+    if (focus === face) {
+      const [cx, cy] = center(v)
+      const dx = cx > x + w / 2 ? -1 : 1,
+        dy = cy > y + h / 2 ? -1 : 1
+      draw += `<polygon points="${pts}" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><polygon points="${pts}" fill="none" stroke="#122890" stroke-width="3.5" stroke-linejoin="round" stroke-dasharray="8 4"/><g transform="translate(${cx} ${cy}) scale(${dx} ${dy})"><path d="M31 30L5 5M5 21V5H21" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="10"/><path d="M31 30L5 5M5 21V5H21" fill="none" stroke="#0b226a" stroke-linecap="round" stroke-linejoin="round" stroke-width="5"/></g>`
+    }
     draw += '</g>'
   }
   if (step === 99 && book.labels)
     for (const [kind, mx, my, sz] of book.labels) draw += stamp(kind, mx * 100, my * 100, sz)
-  if (dyn?.path && !makingPaper)
-    draw += opts.separatePath ? '<g class="trail"></g>' : trace(dyn.path, t, project)
-  if (castle && step === 0) {
+  if (dyn?.path) draw += opts.separatePath ? '<g class="trail"></g>' : trace(dyn.path, t, project)
+  if ((castle || (id === 'bridge' && opts.measure)) && step === 0) {
+    const offset = castle ? 0 : 1
     const corners = [
       [0, 0, 0],
       [1, 0, 0],
       [1, 1, 0],
       [0, 1, 0],
-    ].map((t) => project(t).slice(0, 2))
-    const ax = project([0.5, 0.5, 0]).slice(0, 2),
+    ].map((t) => project([t[0] + offset, t[1], 0]).slice(0, 2))
+    const ax = project([0.5 + offset, 0.5, 0]).slice(0, 2),
       d = sa * sb,
       phi = (Math.atan2(d, ca) * 180) / Math.PI
     const length = 35 * Math.hypot(ca, d)
@@ -421,7 +463,8 @@ export function picture(book: Work, opts: View = {}) {
       (length - 6) +
       ' -5l-6 5 6 5" fill="none" stroke="#455f7d" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></g>'
   }
-  if (id === 'fish' && (step === 99 || complete)) {
+  // Older fish packages draw the eye in the reader. Authored labels replace that fallback.
+  if (id === 'fish' && !book.labels?.length && (step === 99 || complete)) {
     const [ex, ey] = project([0.34, 0.59, 0])
     draw +=
       '<g transform="translate(' +
@@ -430,7 +473,7 @@ export function picture(book: Work, opts: View = {}) {
       ey +
       ')"><circle r="14" fill="#b65219" opacity=".35"/><circle cy="-1" r="13.5" fill="white"/><circle r="9" cx="-2" cy="-1" fill="#182b49"/><circle cx="-5" cy="-4.5" r="3" fill="white"/></g>'
   }
-  return (
+  const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
     [x - pad, y - pad, w + pad * 2, h + pad * 2 + 3].map(round).join(' ') +
     '" class="toy' +
@@ -438,7 +481,13 @@ export function picture(book: Work, opts: View = {}) {
     '" aria-hidden="true" overflow="visible" preserveAspectRatio="xMidYMid meet">' +
     draw +
     '</svg>'
-  )
+  if (cacheKey) {
+    let map = pictureCache.get(book)
+    if (!map) pictureCache.set(book, (map = new Map()))
+    if (map.size >= pictureCacheLimit) map.delete(map.keys().next().value!)
+    map.set(cacheKey, svg)
+  }
+  return svg
 }
 
 function stamp(kind: string, x = 0, y = 0, s = 1) {
@@ -476,29 +525,6 @@ function stamp(kind: string, x = 0, y = 0, s = 1) {
     petal: '<circle r="10" fill="#fb6a50" stroke="white" stroke-width="3"/>',
   }
   return `<g transform="translate(${round(x)} ${round(y)}) scale(${s})" fill="#182d48">${glyphs[kind]}</g>`
-}
-function printTiles(c: string, n: number, mono: boolean) {
-  const old = c === 'old'
-  const v = points(n),
-    m = center(v),
-    [body, dark, light] = mono
-      ? old
-        ? ['#eee', '#a4a4a4', '#fafafa']
-        : ['#bcbcbc', '#1e1e1e', '#dbdbdb']
-      : palette[c]
-  const pts = (d: number) => xy(v.map((a) => mix(a, m, d)))
-  const square = n === 4
-  let vtx = (d: number) => v.map((a) => mix(a, m, d))
-  let lines = vtx(square ? 0.22 : 0.33)
-    .map((p) => 'M' + coord(p) + 'L' + coord(m))
-    .join('')
-  let bars = ''
-  for (let i = 0; i < n; i++) {
-    const a = vtx(square ? 0.1 : 0.16)[i],
-      b = vtx(square ? 0.1 : 0.16)[(i + 1) % n]
-    for (const k of [0.15, 0.65]) bars += 'M' + coord(mix(a, b, k)) + 'L' + coord(mix(a, b, k + 0.19))
-  }
-  return `<g id="${mono ? 'mono' : 'ink'}${c + n}"><polygon points="${pts(0.03)}" fill="${light}" stroke="${dark}" stroke-width="3" stroke-linejoin="round"/><polygon points="${pts(square ? 0.21 : 0.32)}" fill="${body}" stroke="${dark}" stroke-width="1.7"/><path d="${lines}" stroke="${light}" stroke-width="1.1"/><path d="${bars}" stroke="${old ? dark : mono ? '#424242' : '#304055'}" stroke-width="4.2" stroke-linecap="round"/></g>`
 }
 function trace(path: Vec[], value: number, project: (p: Vec) => Vec) {
   const pts = path.map((p) => project(p).slice(0, 2))

@@ -43,6 +43,10 @@ try {
   await tap('[data-id=castle] .cardLink')
   await wait('.detail')
   await read(`(() => {
+    // A previous end-to-end run may have completed this work. Only unfinished
+    // guides are eligible for the resume button.
+    const completed = document.querySelector('.play .outline')
+    if (completed.textContent.trim() === '已完成') completed.click()
     const heart = document.querySelector('.detail .heart')
     if (heart.getAttribute('aria-pressed') !== 'true') heart.click()
     document.querySelector('.stepList button:nth-child(6)').click()

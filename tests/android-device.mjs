@@ -84,7 +84,7 @@ async function drag(selector, from, to, ms = 250) {
   shell('input', 'swipe', ...args, String(ms))
   await delay(280)
 }
-async function start({ macTrackpad = false } = {}) {
+async function start({ macTrackpad = false, opensGallery = false } = {}) {
   forwardOff()
   shell('am', 'force-stop', id)
   assert(
@@ -97,6 +97,18 @@ async function start({ macTrackpad = false } = {}) {
   await delay(1300)
   const pid = shell('pidof', id)
   port = adb('forward', 'tcp:0', 'localabstract:webview_devtools_remote_' + pid)
+  // On a cold start the process may exist before its WebView is attached.
+  for (let i = 0; i < 30; i++) {
+    try {
+      if (await read("document.readyState==='complete'")) break
+    } catch (e) {
+      if (i === 29) throw e
+    }
+    await delay(180)
+  }
+  if (!opensGallery) await wait('[data-pack=magnets]')
+  await delay(450)
+  if (!opensGallery) await tap('[data-pack=magnets]')
   await wait('.card')
   return pid
 }

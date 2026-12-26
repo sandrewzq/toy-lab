@@ -28,13 +28,19 @@ await run(async (browser, url) => {
     await find('.gallery').waitFor()
   }
   await p.goto(url)
-  await num(80)
+  await find('[data-pack=origami]').waitFor()
+  await shot('desk-tablet')
+  await click('[aria-label=我的收藏]')
+  await find('.shelf .empty').waitFor()
+  await click('.shelf .primary')
+  await click('[data-pack=magnets]')
+  await num(79)
   await shot('tablet-landscape')
-  assert.equal(await find('svg.toy,#paper,.sheet').count(), 0)
+  assert.equal(await find('svg.toy').count(), 0)
   assert(!requests.some((path) => path.includes('/works/')))
-  assert(!requests.some((path) => path.endsWith('/tiles.json')))
+  assert(requests.filter((path) => path.endsWith('/tiles.json')).length <= 1)
   const countThumb = requests.filter((s) => s.includes('/thumbs/')).length
-  assert(countThumb < 80)
+  assert(countThumb < 79)
   console.log('首屏缩略图请求数', countThumb)
   await p.setViewportSize({ width: 800, height: 1280 })
   await shot('tablet-portrait')
@@ -43,9 +49,9 @@ await run(async (browser, url) => {
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390)
   await p.setViewportSize(tablet.viewport)
   await click('.switch button:nth-child(2)')
-  await num(37)
+  await num(38)
   await click('.switch button:nth-child(3)')
-  await num(43)
+  await num(41)
   await click('.switch button:first-child')
   await click('.categories button:nth-child(3)')
   await num(15)
@@ -64,7 +70,7 @@ await run(async (browser, url) => {
   assert.equal(await find('[data-id=star]').count(), 1)
   assert.equal(await find('.card .rank:not(.rank2)').count(), 0)
   await click('.applied button')
-  await num(80)
+  await num(79)
   await click('.switch button:nth-child(3)')
   await find(card('castle')).scrollIntoViewIfNeeded()
   const y = await p.evaluate(() => scrollY)
@@ -74,16 +80,33 @@ await run(async (browser, url) => {
   await find('defs image').evaluateAll((images) => Promise.all(images.map((image) => image.decode())))
   await click('.detail .heart')
   await shot('castle')
+  assert.equal(await find('.preview .diagram > img').count(), 20)
+  const firstPreview = find('.preview .diagram > img').first()
+  await firstPreview.evaluate(async (img) => {
+    img.loading = 'eager'
+    await img.decode()
+    img.dispatchEvent(new Event('error'))
+  })
+  await find('.preview:first-child .diagram svg.toy').waitFor({ state: 'attached' })
   await click(test('start'))
   await find('.guide').waitFor()
   const before = await find('.guide .toy').innerHTML()
   await click(test('turn'))
-  assert.notEqual(before, await find('.guide .toy').innerHTML())
+  await p.waitForFunction(
+    (previous) => document.querySelector('.guide .toy')?.innerHTML !== previous,
+    before,
+  )
   await click('[aria-label=放大]')
   await find('.stage.zoom').waitFor()
   await click('[aria-label=缩小]')
   for (let i = 0; i < 5; i++) await click(test('next'))
   await shot('step')
+  await click(test('focus'))
+  await find('.landing').waitFor()
+  await shot('focus')
+  await click('[aria-label=下一片]')
+  await click('[aria-label=返回总图]')
+  await find('.landing').waitFor({ state: 'detached' })
   assert.equal((await find('.number').textContent()).trim(), '6')
   await p.setViewportSize({ width: 800, height: 1280 })
   await shot('step-portrait')
@@ -96,17 +119,18 @@ await run(async (browser, url) => {
   await p.goBack()
   await find('.detail').waitFor()
   await back()
-  await num(43)
+  await num(41)
   await p.waitForTimeout(120)
   const y2 = await p.evaluate(() => scrollY)
   assert(Math.abs(y2 - y) < 3, JSON.stringify({ y, y2 }))
   await p.reload()
-  await num(80)
+  await click('[data-pack=magnets]')
+  await num(79)
   assert.equal(await find('[data-id=castle] .heart').getAttribute('aria-pressed'), 'true')
   await click(test('hero'))
   await find('.guide').waitFor()
   assert.equal(await find('.number').textContent(), '6')
-  for (let i = 0; i < 4; i++) await click(test('next'))
+  for (let i = 0; i < 16; i++) await click(test('next'))
   await find('.detail').waitFor()
   await back()
   assert.equal(await find('[data-id=castle] .made').count(), 1)
@@ -141,48 +165,12 @@ await run(async (browser, url) => {
   const workReads = requests.slice(startCycle).filter((path) => path.includes('/works/')).length
   assert.equal(workReads, 2)
   assert.equal(requests.filter((path) => path.endsWith('/tiles.json')).length, 2) // One per app load.
-  await p.evaluate(() => (window.print = () => {}))
-  const print = async (name, count) => {
-    await click(test('print'))
-    await p.waitForSelector('#paper .sheet', { state: 'attached', timeout: 30000 })
-    assert.equal(await find('#paper .sheet').count(), count)
-    await p.emulateMedia({ media: 'print' })
-    const overflow = await p.evaluate(() =>
-      Array.from(document.querySelectorAll('.sheet,.printSteps article,.entries,.overview'))
-        .filter((e) => e.scrollHeight > e.clientHeight + 3 || e.scrollWidth > e.clientWidth + 3)
-        .map((s) => [s.className, s.innerText.slice(0, 16), s.clientHeight, s.scrollHeight]),
-    )
-    assert.deepEqual(overflow, [])
-    await p.pdf({
-      path: 'reports/' + name + '.pdf',
-      format: 'A4',
-      preferCSSPageSize: true,
-      printBackground: true,
-      timeout: 90000,
-    })
-    await p.emulateMedia({ media: 'screen' })
-    await p.evaluate(() => window.dispatchEvent(new Event('afterprint')))
-    await p.waitForSelector('#paper', { state: 'detached' })
-    console.log(name, count, '页')
-  }
-  await click(card('fish'))
-  await click('[aria-label=打印本篇]')
-  await print('single', 1)
-  await back()
-  await click('[aria-label=打印图纸]')
-  await p.getByText('清空', { exact: true }).click()
-  await find('.options input[value=fish]').check()
-  await find('.options input[value=castle]').check()
-  await p.getByText('黑白打印', { exact: true }).click()
-  await p.getByText('封面和目录', { exact: true }).click()
-  await print('selected-mono', 5)
-  await click('[aria-label=打印图纸]')
-  await print('full-color', 114)
-  assert.equal(await find('#paper,.toy').count(), 0)
+  assert.equal(await find('.toy').count(), 0)
   assert(requests.every((s) => s.startsWith(url + '/')))
   // An incomplete texture file should leave the original vector drawing usable.
   await p.route('**/tiles.json', (route) => route.fulfill({ json: {} }))
   await p.reload()
+  await click('[data-pack=magnets]')
   await click(card('fish'))
   await find('.cover .drawing').waitFor()
   assert.equal(await find('.stock').count(), 1)
@@ -191,6 +179,65 @@ await run(async (browser, url) => {
       (nodes) => nodes.length > 0 && nodes.every((node) => node.getBBox().width > 0),
     ),
   )
+  await back()
+  await q.fill('六面魔方')
+  await num(1)
+  await click('.homeKey')
+  await click('[data-pack=origami]')
+  await num(13)
+  for (const [id, steps] of [
+    ['airplane', 8],
+    ['envelope', 6],
+    ['fan', 6],
+    ['shirt', 7],
+    ['hat', 6],
+    ['wallet', 5],
+    ['house', 5],
+    ['dog', 5],
+    ['crane', 9],
+    ['coaster', 4],
+    ['bookmark', 4],
+    ['sailboat', 4],
+  ]) {
+    await click(card(id))
+    await find('.detail').waitFor()
+    assert.equal(await find('.preview').count(), steps)
+    await click(test('start'))
+    await find('.guide .artwork img').waitFor()
+    await find('.guide .artwork img').evaluate((img) => img.decode())
+    assert.match(await find('.guide img').getAttribute('src'), new RegExp(id + '-1[.]webp'))
+    await click('[aria-label=退出跟搭]')
+    await find('.detail').waitFor()
+    await back()
+  }
+  await click(card('boat'))
+  await click('.detail .heart')
+  await click(test('start'))
+  for (let n = 1; n <= 17; n++) {
+    await find('.guide .artwork img').evaluate((img) => img.decode())
+    assert.match(await find('.guide img').getAttribute('src'), new RegExp('boat-' + n + '[.]webp'))
+    if (n === 3) await shot('fold')
+    if (n < 17) await click(test('next'))
+  }
+  await click('[aria-label=退出跟搭]')
+  await back()
+  await click('.homeKey')
+  await shot('desk-resume')
+  await p.setViewportSize({ width: 390, height: 844 })
+  await shot('desk-phone')
+  await click('.resume')
+  await find('.guide').waitFor()
+  assert.equal(await find('.number').innerText(), '17')
+  await click(test('next'))
+  await click(test('next'))
+  await find('.detail').waitFor()
+  await p.goBack()
+  await click('[aria-label=我的收藏]')
+  assert.equal(await find('.sheet').count(), 2)
+  await click('.shelf .crumb button')
+  await click('[data-pack=magnets]')
+  await num(1)
+  assert.equal(await q.inputValue(), '六面魔方')
   assert.deepEqual(errors, [])
   await writeFile(
     'reports/e2e.json',
@@ -203,7 +250,6 @@ await run(async (browser, url) => {
         cycles: 12,
         workReads,
         motions: 7,
-        printSheets: [1, 5, 114],
         errors,
       },
       null,
@@ -211,4 +257,41 @@ await run(async (browser, url) => {
     ),
   )
   console.log('浏览器交互测试通过')
+})
+
+// A partial install can still open a single valid pack. Check recovery without touching device storage.
+await run(async (browser, url) => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  })
+  page.setDefaultTimeout(3800)
+  const click = (selector) => page.locator(selector).first().click()
+  await page.route('**/content/packs.json', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ json: (await response.json()).filter((p) => p.id === 'magnets') })
+  })
+  await page.goto(url)
+  await click('[data-pack=magnets]')
+  await page.locator('[data-id=castle]').scrollIntoViewIfNeeded()
+  const y = await page.evaluate(() => scrollY)
+  await page.evaluate(() => document.querySelector('.homeKey').click())
+  await click('[data-pack=magnets]')
+  await page.locator('.gallery').waitFor()
+  assert(Math.abs(y - (await page.evaluate(() => scrollY))) < 3)
+  await page.route('**/works/castle.json', (r) => r.abort(), { times: 1 })
+  await click('[data-id=castle] .cardLink')
+  await click('.empty .primary')
+  await click('[data-test=start]')
+  await click('[data-test=next]')
+  await click('[aria-label=对照成品]')
+  await page.waitForFunction(() => document.querySelectorAll('.guide use').length === 46)
+  await click('[aria-label=回到本步]')
+  assert.equal(await page.locator('.number').textContent(), '2')
+  await page.route('**/content/packs.json', (r) => r.fulfill({ json: [] }), { times: 1 })
+  await page.reload()
+  await click('.empty .primary')
+  await page.locator('[data-pack=magnets]').waitFor()
+  await page.close()
 })

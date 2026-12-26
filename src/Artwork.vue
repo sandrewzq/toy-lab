@@ -1,17 +1,29 @@
 <script setup lang="ts">
-import { computed, ref, watchPostEffect } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch, watchPostEffect } from 'vue'
 import type { Work } from './types'
 import { picture, ballLayer, type View } from './renderers/magnets'
 const props = defineProps<{ work: Work; view?: View; demo?: number }>()
 const drawing = ref<HTMLElement>()
 const movingBall = computed(
-  () => props.work.motion?.kind === 'ball' && props.view?.step === undefined && !props.view?.paper,
+  () => props.work.motion?.kind === 'ball' && props.view?.step === undefined,
 )
-const svg = computed(() => {
-  if (props.work.images) return ''
+const svg = shallowRef('')
+let frame = 0
+function draw() {
+  frame = 0
+  if (props.work.images) {
+    svg.value = ''
+    return
+  }
   const state = movingBall.value ? { separatePath: true } : { demo: props.demo }
-  return picture(props.work, { ...props.view, ...state })
+  svg.value = picture(props.work, { ...props.view, ...state })
+}
+draw()
+// Rapid step taps update the step number immediately, but the drawing catches up once per frame.
+watch([() => props.work, () => props.view, () => props.demo, movingBall], () => {
+  if (!frame) frame = requestAnimationFrame(draw)
 })
+onBeforeUnmount(() => cancelAnimationFrame(frame))
 watchPostEffect(() => {
   if (!movingBall.value) return
   const layer = drawing.value?.querySelector('.trail')
@@ -19,7 +31,11 @@ watchPostEffect(() => {
 })
 </script>
 <template>
-  <div class="artwork" role="img" :aria-label="work.name">
+  <div
+    class="artwork"
+    role="img"
+    :aria-label="work.name + (view?.step !== undefined ? ' 第 ' + (view.step + 1) + ' 步' : '')"
+  >
     <img v-if="work.images" :src="work.images[view?.step === undefined ? 0 : view.step + 1]" alt="" />
     <div v-else ref="drawing" class="drawing" v-html="svg"></div>
   </div>

@@ -93,7 +93,7 @@ function prepare() {
 }
 async function browse() {
   const list = []
-  for (const id of ['fish', 'whale', 'ankylo', 'castle', 'town', 'castle']) {
+  for (const id of ['fish', 'whale', 'stego', 'castle', 'town', 'castle']) {
     const open = await route('[data-id=' + id + '] .cardLink', '.detail')
     await pause(170)
     const back = await route('.crumb>button', '.gallery')
@@ -182,7 +182,7 @@ async function test() {
   await writeFile(output, JSON.stringify({ version, ...info, events }, null, 2))
 }
 try {
-  await start()
+  await start({ opensGallery: version === '1.0.3' })
   await delay(500)
   await test()
 } finally {

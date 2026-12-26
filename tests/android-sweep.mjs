@@ -4,10 +4,12 @@ import { id, serial, shell, read, start, forwardOff } from './android-device.mjs
 import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const phone = process.argv.includes('--phone')
+const quick = process.argv.includes('--quick')
+const quickIds = ['fish', 'star', 'castle', 'treasure', 'slide', 'town', 'maze', 'box']
 const version = shell('dumpsys', 'package', id).match(/versionName=(\S+)/)?.[1]
 assert(version)
 assert.equal(shell('cmd', 'connectivity', 'airplane-mode'), 'enabled')
-async function init() {
+async function init(sample) {
   performance.setResourceTimingBufferSize(3000)
   const q = (s) => document.querySelector(s),
     all = (s) => Array.from(document.querySelectorAll(s))
@@ -16,8 +18,11 @@ async function init() {
     await frame()
     await frame()
   }
-  const ids = all('.card').map((c) => c.dataset.id),
-    initial = q('.grid')
+  const cards = all('.card')
+  const ids = sample
+    ? sample.map((id) => cards.find((c) => c.dataset.id === id)?.dataset.id).filter(Boolean)
+    : cards.map((c) => c.dataset.id)
+  const initial = q('.grid')
   const check = (ok, detail) => {
     if (!ok) throw Error(detail + ' ' + location.hash)
   }
@@ -45,6 +50,16 @@ async function init() {
     check(location.hash.endsWith('/' + id), 'wrong work ' + id)
     const pieces = visible('.cover')
     const count = all('.preview').length
+    const previews = all('.preview .diagram > img')
+    if (count > 10) {
+      check(previews.length === count, 'missing previews')
+      await Promise.all(previews.map(async (img, step) => {
+        check(img.src.endsWith('/previews/' + id + '/' + step + '.webp'), 'preview order')
+        img.loading = 'eager'
+        await img.decode()
+        check(img.naturalWidth > 0 && img.naturalHeight > 0, 'blank preview')
+      }))
+    }
     await enter('.preview', '.guide')
     for (let i = 1; i <= count; i++) {
       check(q('.guide .number')?.innerText === String(i), 'wrong step ' + i)
@@ -56,15 +71,18 @@ async function init() {
     visible('.guide')
     await enter('.guideHead>button', '.detail')
     await enter('.crumb>button', '.gallery')
-    check(q('.grid') === initial && !q('.drawing,.guide,.detail,.preview,#paper'), 'teardown')
-    return { id, steps: count, pieces, tiles: all('defs image').length, nodes: all('*').length }
+    check(q('.grid') === initial && !q('.drawing,.guide,.detail,.preview'), 'teardown')
+    return { id, steps: count, previews: previews.length, pieces, tiles: all('defs image').length, nodes: all('*').length }
   }
-  return [innerWidth, innerHeight, ids.length]
+  return [innerWidth, innerHeight, ids.length, ids]
 }
 try {
   const pid = await start()
-  const [width, height, count] = await read('(' + init.toString() + ')()')
-  assert.equal(count, 80)
+  const [width, height, count, ids] = await read(
+    '(' + init.toString() + ')(' + JSON.stringify(quick ? quickIds : null) + ')',
+  )
+  assert.equal(ids.length, count)
+  if (!quick) assert.equal(count, 79)
   assert.equal(phone, width < height, 'Select portrait for --phone and landscape for a tablet')
   const results = []
   for (let i = 0; i < count; i++) {
@@ -78,16 +96,18 @@ try {
   )
   assert.equal(tiles, 1)
   const steps = results.reduce((n, r) => n + r.steps, 0)
-  assert.equal(steps, 436)
-  assert.equal(new Set(results.map((r) => r.id)).size, 80)
+  assert(steps > 0)
+  if (!quick) assert.equal(steps, 585)
+  if (quick) assert.deepEqual(results.map((r) => r.id), ids)
+  else assert.equal(new Set(results.map((r) => r.id)).size, 79)
   assert.equal(shell('pidof', id), pid)
   await mkdir('reports', { recursive: true })
   const report = { version, width, height, count, steps, textureReads: tiles, sameProcess: true, results }
   await writeFile(
-    'reports/android-' + (phone ? 'phone-' : 'tablet-') + 'sweep.json',
+    'reports/android-' + (phone ? 'phone-' : 'tablet-') + 'sweep' + (quick ? '-quick' : '') + '.json',
     JSON.stringify(report, null, 2),
   )
-  console.log('PASS', serial, count, steps, tiles)
+  console.log('PASS', serial, count, steps, tiles, quick ? '(quick)' : '')
 } finally {
   forwardOff()
 }

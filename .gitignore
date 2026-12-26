@@ -29,3 +29,9 @@ target/
 /src-tauri/icons/ios/
 /src-tauri/icons/Square*Logo.png
 /src-tauri/icons/StoreLogo.png
+
+# Local planning material and test reports, including embedded reference images
+/docs/玩具实验室-设计与内容实施计划.html
+/docs/verification.md
+*.idsig
+*.p8

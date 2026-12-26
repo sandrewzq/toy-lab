@@ -7,14 +7,25 @@ import { launch } from '../scripts/browser.mjs'
 import { defs, screenDefs, picture } from '../src/renderers/magnets.ts'
 
 const load = async (path) => JSON.parse(await readFile(path, 'utf8'))
-const { checks } = await load('tests/baseline.json')
+const current = process.argv.includes('--current')
 const textures = await load('dist/tiles.json')
 const variants = []
-for (const { id, examples } of checks) {
-  const work = await load('dist/content/magnets/works/' + id + '.json')
-  for (const [view] of examples) variants.push({ work, view })
+if (current) {
+  const pack = await load('dist/content/magnets/index.json')
+  for (const id of pack.order) {
+    const work = await load('dist/content/magnets/works/' + id + '.json')
+    variants.push({ work, view: {} })
+    work.steps.forEach((_, step) => variants.push({ work, view: { step, shadow: false } }))
+  }
+  assert.equal(variants.length, 664)
+} else {
+  const { checks } = await load('tests/baseline.json')
+  for (const { id, examples } of checks) {
+    const work = await load('content/.reference/magnets/works/' + id + '.json')
+    for (const [view] of examples) variants.push({ work, view })
+  }
+  assert.equal(variants.length, 594)
 }
-assert.equal(variants.length, 594)
 const cols = 4,
   rows = 4,
   w = 360,
@@ -78,7 +89,10 @@ try {
   }
   console.log(JSON.stringify(summary))
   await mkdir('reports', { recursive: true })
-  await writeFile('reports/visual.json', JSON.stringify({ ...summary, results }, null, 2))
+  await writeFile(
+    current ? 'reports/visual-current.json' : 'reports/visual.json',
+    JSON.stringify({ ...summary, results }, null, 2),
+  )
   for (const result of results) {
     assert(result.ink > 100, 'Blank drawing: ' + result.id)
     assert(result.mae < 5, 'Large pixel difference: ' + JSON.stringify(result))

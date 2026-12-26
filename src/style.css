@@ -5,9 +5,9 @@
     'Noto Sans SC',
     system-ui,
     sans-serif;
-  color: #193457;
+  color: var(--ink);
   --blue: #235ff0;
-  --ink: #193457;
+  --ink: #112a62;
   --soft: #506888;
   --line: #dee7f0;
   --green: #0e997b;
@@ -111,10 +111,10 @@ button[aria-pressed='true'] {
   padding-inline: 17px;
 }
 .primary {
-  background: var(--blue);
+  background: #ec560b;
   color: #fff;
   min-height: 54px;
-  box-shadow: 0 4px 0 #1545c9;
+  box-shadow: 0 4px 0 #b93f00;
   font-size: 18px;
   padding: 10px 23px;
   gap: 14px;
@@ -163,8 +163,6 @@ nav,
 .inventory,
 .ranks,
 .modalFoot,
-.pickTools,
-.picker label,
 .play,
 .materials,
 .materials span {
@@ -218,16 +216,10 @@ nav b {
   border-radius: 32px;
 }
 .hero {
-  background-color: #dbf0ff;
-  background-image:
-    linear-gradient(90deg, #ffffff54, transparent 75%), linear-gradient(#ffffff42 1px, transparent 1px),
-    linear-gradient(90deg, #ffffff42 1px, transparent 1px), linear-gradient(100deg, #dbf0ff, #c2e8ff);
-  background-size:
-    auto,
-    36px 36px,
-    36px 36px,
-    auto;
-  min-height: clamp(280px, 25vw, 380px);
+  border: 3px solid white;
+  background: #fffaf0;
+  box-shadow: 0 4px 0 #a6c4ee;
+  min-height: clamp(220px, 20vw, 300px);
   display: flex;
   align-items: center;
 }
@@ -257,17 +249,6 @@ nav b {
   color: #142f56;
   position: relative;
 }
-.hero h1:after {
-  content: '';
-  position: absolute;
-  right: -4%;
-  bottom: -8px;
-  width: 52%;
-  height: 10px;
-  border-radius: 50%;
-  border-top: 5px solid #ffbf22;
-  transform: rotate(-2deg);
-}
 .hero p {
   font-size: clamp(15px, 1.3vw, 19px);
   font-weight: 550;
@@ -280,7 +261,6 @@ nav b {
   inset: 0 0 0 36%;
   cursor: pointer;
 }
-.sky,
 .heroToy {
   position: absolute;
   width: 100%;
@@ -455,34 +435,8 @@ nav b {
   display: block;
   position: relative;
   aspect-ratio: 1.42;
-  background: var(--paper);
+  background: linear-gradient(#ffffff65, #ffffff65), var(--paper);
   border-radius: 25px 25px 0 0;
-}
-.art:before,
-.art:after,
-.cover:after {
-  content: '';
-  width: 21px;
-  height: 27px;
-  position: absolute;
-  left: 11%;
-  top: 54%;
-  background: #ffbe27;
-  clip-path: polygon(50% 0, 64% 35%, 100% 50%, 64% 62%, 50% 100%, 36% 62%, 0 50%, 36% 35%);
-}
-.art:after,
-.cover:after {
-  top: 32%;
-  left: auto;
-  right: 11%;
-  background: #fff;
-  transform: scale(0.78) rotate(12deg);
-}
-.card:nth-child(even) .art:before {
-  background: white;
-}
-.card:nth-child(even) .art:after {
-  background: #ffba21;
 }
 .art img {
   width: 79%;
@@ -628,13 +582,8 @@ footer {
   display: flex;
   flex-direction: column;
   min-height: 390px;
-  background: var(--paper);
+  background: linear-gradient(#ffffff65, #ffffff65), var(--paper);
   border-radius: 24px;
-}
-.cover:after {
-  right: 7%;
-  top: 24%;
-  z-index: -1;
 }
 .stage {
   flex: 1;
@@ -786,7 +735,7 @@ footer {
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 14px;
   padding: 14px 3.5% 22px;
-  background: #fffcf5;
+  background: #edf6ff;
   z-index: 5;
 }
 .guideHead {
@@ -819,7 +768,7 @@ footer {
   background: #e4ebf2;
 }
 .progress .passed {
-  background: #23c39b;
+  background: #247df3;
 }
 .lesson {
   display: grid;
@@ -831,8 +780,6 @@ footer {
   min-height: 0;
   background-color: #fff;
   border: 1px solid #dfebf5;
-  background-image: radial-gradient(#dce8f1 1px, transparent 1.4px);
-  background-size: 24px 24px;
 }
 .guide .controls button {
   border: 1px solid var(--line);
@@ -980,60 +927,6 @@ dialog::backdrop {
   pointer-events: none;
   width: max-content;
   max-width: 92vw;
-}
-dialog.wide {
-  width: min(94vw, 700px);
-}
-.picker {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  min-width: 0;
-}
-.pickTools {
-  gap: 15px;
-  flex-wrap: wrap;
-}
-.picker label {
-  gap: 7px;
-  min-height: 48px;
-  cursor: pointer;
-  font-weight: 600;
-}
-.picker input {
-  height: 21px;
-  width: 21px;
-  flex-shrink: 0;
-  accent-color: #215ded;
-}
-.pickTools a {
-  margin-left: auto;
-}
-.pool {
-  overflow: auto;
-  max-height: 38vh;
-  overscroll-behavior: contain;
-}
-.options {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0 8px;
-}
-.options label {
-  font-size: 15px;
-  border-bottom: 1px solid #f0f3f7;
-}
-.options small {
-  color: #728ba7;
-}
-.group {
-  background: #ebf4ff;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-#paper {
-  display: none;
 }
 @media (hover: hover) {
   button:hover:not(:disabled, .primary, [aria-pressed='true'], .cardLink) {
@@ -1287,9 +1180,6 @@ dialog.wide {
   .go {
     display: none;
   }
-  .options {
-    grid-template-columns: repeat(2, 1fr);
-  }
   .tools h2 {
     font-size: 19px;
     gap: 5px;
@@ -1453,15 +1343,6 @@ dialog.wide {
   .guideHead {
     font-size: 15px;
     gap: 7px;
-  }
-  .options label {
-    font-size: 13px;
-  }
-  .options small {
-    display: none;
-  }
-  .pickTools {
-    gap: 4px;
   }
   .modalFoot .primary {
     font-size: 15px;
@@ -1867,217 +1748,279 @@ dialog.wide {
     margin: 0;
   }
 }
-@page {
-  size: A4 portrait;
-  margin: 11mm 12mm;
+
+/* Blue notebook paper stays outside the drawing and the scrolling card list. */
+#app {
+  min-height: 100dvh;
+  background: #eff6ff;
 }
-@media print {
-  :root,
-  body {
-    background: white !important;
-    color: #193457;
-    font-size: 10pt;
-    print-color-adjust: exact;
-    -webkit-print-color-adjust: exact;
+#app:has(.onDesk) {
+  background-color: #deeaff;
+  background-image:
+    linear-gradient(#adcafa6b 1px, transparent 1px),
+    linear-gradient(90deg, #adcafa6b 1px, transparent 1px);
+  background-size: clamp(18px, 1.9vw, 35px) clamp(18px, 1.9vw, 35px);
+}
+header {
+  margin-bottom: 12px;
+}
+.onDesk header {
+  margin: 0 calc((100% - 100vw + var(--safe-left) + var(--safe-right)) / 2);
+  padding: 4px max(3vw, calc((100vw - 1420px) / 2));
+  min-height: clamp(70px, 13vh, 116px);
+  background: #fffbef;
+  box-shadow:
+    0 3px 0 #aac3ef,
+    0 5px 10px #4b79cc30;
+  border-radius: 0 0 24px 24px;
+}
+.homeKey {
+  padding: 0;
+  background: white;
+}
+.brand img {
+  object-fit: contain;
+}
+.onDesk .brand {
+  font-size: clamp(24px, 4.3vw, 70px);
+  font-weight: 950;
+  gap: 0.14em;
+  color: #071f67;
+}
+.onDesk .brand img {
+  width: 2.35em;
+  height: 1.65em;
+}
+.onDesk nav {
+  font-size: clamp(16px, 2.3vw, 32px);
+  gap: 1.2vw;
+}
+.onDesk nav button {
+  padding: 0 0.35em;
+}
+nav [aria-label='我的收藏'] svg {
+  color: #fc610c;
+}
+nav [aria-label='已完成'] svg,
+nav .settings svg {
+  color: #1451ca;
+}
+.hero .landscape {
+  background: var(--paper);
+  border-radius: 20px;
+  inset: 6% 1.5% 6% 51%;
+}
+.hero .heroToy {
+  inset: 5% 5%;
+  width: 90%;
+  height: 90%;
+  object-fit: contain;
+}
+.heroCopy {
+  padding-block: 1.6vw;
+}
+.hero h1 {
+  font-size: clamp(26px, 3.3vw, 52px);
+  margin-block: 6px;
+}
+.hero .stats {
+  margin: 8px 0 15px;
+}
+.card {
+  box-shadow: 0 3px 0 #cadcf3;
+  border: 3px solid white;
+}
+.card .art {
+  border-radius: inherit;
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+}
+.card .go {
+  background: #ffebbb;
+  color: #a8430e;
+}
+.detail,
+.preview,
+.play {
+  box-shadow: 0 4px 0 #c4d8f3;
+}
+.tray {
+  background: #f0f6ff;
+  border-radius: 18px;
+  padding: 12px 16px;
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.tray .materials {
+  margin: 0;
+}
+.tray strong {
+  font-size: 15px;
+  color: #32579d;
+}
+.paperSheet {
+  background: #ffd576;
+  border: 2px solid #da7700;
+  border-radius: 3px;
+  transform: rotate(-6deg);
+}
+.canvas {
+  border: 2px solid #c5dcf8;
+}
+.pager.split {
+  display: grid;
+  grid-template-columns: 1fr minmax(104px, 22%) 1fr;
+}
+.pager.split button {
+  width: 100%;
+  padding-inline: 5px;
+  gap: 6px;
+}
+.pager button.focusToggle {
+  background: #d7eaff;
+  color: #1746a4;
+  font-size: clamp(16px, 1.55vw, 24px);
+}
+@media (max-width: 960px), (max-height: 600px) {
+  .tray {
+    padding: 6px 10px;
+    gap: 6px;
   }
-  body:has(#paper) > :not(#paper) {
-    display: none !important;
+  .tray strong {
+    display: none;
   }
-  body:has(#paper) {
-    overflow: visible !important;
+  .heroCopy {
+    padding-block: 16px;
   }
-  #paper {
-    display: block;
+  .onDesk nav button span {
+    display: inline;
   }
-  .printDefs {
-    height: 0;
-    width: 0;
+}
+@media (max-width: 680px) {
+  .onDesk header {
+    flex-wrap: nowrap;
+    min-height: 62px;
   }
-  .sheet {
-    width: 100%;
-    height: 272mm;
-    break-after: page;
-    break-inside: avoid;
-    display: grid;
-    grid-template-rows: 11mm 54mm 12mm 182mm 13mm;
+  .onDesk .brand {
+    font-size: clamp(19px, 5.1vw, 30px);
   }
-  .sheet:last-child {
-    break-after: auto;
+  .onDesk nav {
+    width: auto;
+    gap: 0;
+    font-size: 18px;
   }
-  .sheet h1 {
-    font-size: 25pt;
-    margin: 0 0 2mm;
+  .onDesk nav button[aria-label] span,
+  .onDesk nav b {
+    display: none;
   }
-  .sheet h2 {
-    font-size: 16pt;
-    align-self: center;
+  .onDesk nav button {
+    padding: 0;
   }
-  .sheet h3 {
-    font-size: 13pt;
+  .hero h1 {
+    font-size: clamp(21px, 5.3vw, 30px);
   }
-  .sheet .artwork {
-    min-height: 0;
-    min-width: 0;
-    padding: 1mm;
+  .hero .landscape {
+    left: 49%;
   }
-  .sheet p {
-    font-size: 9.7pt;
-    line-height: 1.48;
-    color: inherit;
+  .heroCopy {
+    padding-left: 3%;
   }
-  .stripe,
-  .pageFoot,
-  .printTitle,
-  .entries a {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 3mm;
+  .pager.split {
+    gap: 6px;
+    grid-template-columns: 1fr 27% 1fr;
   }
-  .stripe {
-    color: #365785;
-    border-bottom: 1pt solid #acbccf;
+  .pager.split button {
+    font-size: clamp(16px, 4.3vw, 22px);
+    gap: 3px;
+    padding: 0;
+    border-radius: 16px;
   }
-  .pageFoot {
-    font-size: 9pt;
-    border-top: 0.8pt solid #bac8da;
-  }
-  .pageFoot b {
-    white-space: nowrap;
-  }
-  .overview {
-    display: grid;
-    grid-template-columns: 1.3fr 1fr;
-    gap: 7mm;
-    align-items: center;
-    padding: 3mm 0;
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .overview .materials {
-    margin: 1.8mm 0;
-  }
-  .sheet .materials {
-    font-size: 10.5pt;
-  }
-  .sheet .materials span {
-    gap: 1.5mm;
-  }
-  .sheet .materials i {
-    width: 5mm;
-    height: 5mm;
-    border-radius: 1mm;
-    box-shadow: none;
-  }
-  .printTitle {
-    border-top: 0.8pt solid #ccd5df;
-    font-size: 12pt;
-  }
-  .printTitle .legend {
-    font-size: 9.5pt;
-  }
-  .printSteps {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: 1fr 1fr;
-    gap: 4mm;
-    padding-bottom: 3mm;
-  }
-  .printSteps article {
-    display: grid;
-    min-height: 0;
-    grid-template-rows: 8mm minmax(0, 1fr) 9mm auto;
-    border: 0.9pt solid #bccada;
-    border-radius: 4mm;
-    padding: 4mm;
-  }
-  .printSteps article p {
-    min-height: 11mm;
-  }
-  .printCover {
-    display: flex;
+  .pager .focusToggle {
     flex-direction: column;
-    text-align: center;
-    align-items: center;
-    padding-top: 14mm;
+    font-size: 15px;
   }
-  .printCover h1 {
-    margin: 9mm 0 3mm;
-    font-size: 33pt;
-    letter-spacing: 0.06em;
+  .pager .focusToggle svg {
+    width: 20px;
+    height: 20px;
   }
-  .printCover .artwork {
-    width: 145mm;
-    height: 93mm;
-    margin: 10mm auto;
+}
+@media (max-width: 370px) {
+  .pager.split button:not(.focusToggle) svg {
+    display: none;
   }
-  .how {
-    text-align: left;
-    margin-top: 13mm;
-    background: #f3f7ff;
-    border-radius: 4mm;
-    padding: 6mm 8mm;
+  .onDesk .brand {
+    letter-spacing: 0;
   }
-  .how p {
-    margin-top: 2mm;
-    font-size: 11pt;
+}
+@media (orientation: landscape) and (max-height: 570px) {
+  header {
+    margin-bottom: 4px;
   }
-  .printCover .pageFoot {
-    margin-top: auto;
-    width: 100%;
-    height: 13mm;
+  .onDesk header {
+    min-height: 54px;
   }
-  .toc {
-    grid-template-rows: 11mm 21mm 227mm 13mm;
+  .onDesk .brand {
+    font-size: 24px;
   }
-  .entries {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(10, 22.6mm);
-    column-gap: 6mm;
+  .heroCopy {
+    padding-block: 10px;
   }
-  .entries a {
-    border-top: 0.6pt solid #bbc9da;
-    justify-content: flex-start;
-    gap: 2.5mm;
-    color: inherit;
+  .hero h1 {
+    font-size: 23px;
   }
-  .entries i {
-    width: 4mm;
-    height: 4mm;
-    border: 1px solid #557299;
-    border-radius: 0.8mm;
+  .hero .primary {
+    min-height: 48px;
   }
-  .entries .artwork {
-    width: 26mm;
-    height: 18mm;
+  .hero .landscape {
+    left: 51%;
   }
-  .entries strong {
-    font-size: 11pt;
+  .tray {
+    padding: 3px;
   }
-  .entries p {
-    font-size: 9pt;
-    font-weight: 500;
+}
+.categories svg {
+  width: 1.22em;
+  height: 1.22em;
+  color: #3468bb;
+}
+nav [aria-label='我的作品'] svg {
+  color: #1451ca;
+}
+.guideHead button.compare {
+  font-size: clamp(15px, 1.5vw, 20px);
+  gap: 5px;
+  padding: 0 9px;
+  border: 1px solid #bdd8f5;
+  color: #163b93;
+}
+.guideHead button.compare[aria-pressed='true'] {
+  background: #ffecb5;
+}
+@media (max-width: 580px) {
+  nav button[aria-label='我的收藏'] b {
+    display: none;
   }
-  .entries b {
-    margin-left: auto;
+  .guideHead button.compare {
+    font-size: 14px;
+    padding: 0 5px;
   }
-  .mono * {
-    color: #222 !important;
-    border-color: #888 !important;
+  .wrap:not(.onDesk) header .brand {
+    gap: 3px;
+    letter-spacing: 0;
   }
-  .mono .how {
-    background: #f3f3f3;
+}
+@media (max-width: 540px) and (orientation: landscape) {
+  .wrap:not(.onDesk) header .brand img {
+    display: none;
   }
-  .mono .materials i,
-  .mono .legend span:before {
-    background: #aaa;
-    border-color: #111;
-    box-shadow: none;
+}
+@media (max-width: 350px) and (max-height: 535px) {
+  .guideHead button.compare svg {
+    display: none;
   }
-  .mono .legend span + span:before {
-    background: #eee;
-  }
-  .mono img {
-    filter: grayscale(1);
+  .guideHead {
+    gap: 4px;
   }
 }

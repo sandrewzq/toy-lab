@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import type { Work, Pack } from './types'
 import Artwork from './Artwork.vue'
 import Materials from './Materials.vue'
 import { ZoomIn } from 'lucide-vue-next'
-defineProps<{ work: Work; pack: Pack; index: number }>()
+import { previewPath, previewView } from './preview'
+const props = defineProps<{ work: Work; pack: Pack; index: number }>()
+const failed = ref(false)
+const bitmap = computed(() =>
+  import.meta.env.PROD && !failed.value ? previewPath(props.pack.id, props.work, props.index) : '',
+)
 const element = ref<HTMLElement>()
 const visible = ref(false)
 let observer: IntersectionObserver | undefined
 onMounted(() => {
+  if (bitmap.value) return
   observer = new IntersectionObserver(
     ([entry]) => {
       visible.value = entry.isIntersecting
@@ -26,7 +32,19 @@ onBeforeUnmount(() => observer?.disconnect())
       >{{ work.steps[index][0] }}<ZoomIn
     /></span>
     <div class="diagram" ref="element">
-      <Artwork v-if="visible" :work="work" :view="{ step: index, shadow: false }" />
+      <img
+        v-if="bitmap"
+        :src="bitmap"
+        loading="lazy"
+        decoding="async"
+        alt=""
+        @error="failed = true"
+      />
+      <Artwork
+        v-else-if="visible || failed"
+        :work="work"
+        :view="previewView(work, index)"
+      />
     </div>
     <Materials :pack="pack" :counts="work.added[index]" />
     <span class="hint">{{ work.steps[index][1] }}</span>
@@ -55,6 +73,12 @@ onBeforeUnmount(() => observer?.disconnect())
 .diagram {
   height: clamp(145px, 14vw, 224px);
   padding: 5px;
+}
+.diagram img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .preview .materials {
   font-size: 15px;

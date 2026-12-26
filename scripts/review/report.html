@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+  />
+  <title>玩具实验室 · 审校工作台</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #183762;
+      background: #f3f7ff;
+      font:
+        15px/1.6 -apple-system,
+        'PingFang SC',
+        sans-serif;
+    }
+    main {
+      max-width: 1320px;
+      margin: auto;
+      padding: 22px;
+    }
+    header,
+    nav,
+    .line,
+    .tools,
+    .pages {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex-wrap: wrap;
+    }
+    header,
+    .line {
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 23px;
+    }
+    h2 {
+      font-size: 21px;
+    }
+    h3 {
+      font-size: 16px;
+    }
+    p,
+    small {
+      color: #506783;
+    }
+    small {
+      font-size: 13px;
+    }
+    button,
+    input,
+    select,
+    textarea {
+      font: inherit;
+      color: inherit;
+      background: white;
+      border: 1px solid #d3dfed;
+      padding: 8px 13px;
+      border-radius: 12px;
+      min-width: 0;
+    }
+    button,
+    select {
+      cursor: pointer;
+    }
+    button {
+      font-weight: 600;
+    }
+    button:disabled {
+      opacity: 0.4;
+    }
+    button:hover {
+      border-color: #4279ed;
+    }
+    button[aria-pressed='true'],
+    .selected {
+      background: #2257be;
+      color: white;
+      border-color: #2257be;
+    }
+    button[aria-pressed='true'] small {
+      color: white;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin: 18px 0;
+    }
+    .stats button {
+      text-align: left;
+      background: #fff;
+      color: #475e7a;
+    }
+    .stats b {
+      display: block;
+      font-size: 25px;
+      color: #164492;
+    }
+    .stats button:nth-child(3) b {
+      color: #ab4e0b;
+    }
+    .stats button[aria-pressed='true'] {
+      box-shadow: inset 0 0 0 1px #2257be;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+      gap: 16px;
+      margin: 15px 0;
+    }
+    .panel,
+    article {
+      background: white;
+      border: 1px solid #dce5f1;
+      padding: 16px;
+      border-radius: 20px;
+    }
+    aside input,
+    aside select,
+    #list button,
+    textarea {
+      width: 100%;
+    }
+    aside select,
+    aside input {
+      margin-bottom: 8px;
+    }
+    #list {
+      overflow: auto;
+      max-height: 65vh;
+      margin-top: 10px;
+    }
+    #list button {
+      text-align: left;
+      display: block;
+      margin: 4px 0;
+    }
+    #list small {
+      display: block;
+      font-weight: 400;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: #ecf3ff;
+      color: #184899;
+      font-size: 13px;
+      margin: 3px 2px;
+    }
+    .warn {
+      background: #fff0d8;
+      color: #964500;
+    }
+    .error {
+      color: #b32f19;
+      background: #ffe9de;
+    }
+    .preview {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(250px, 1fr);
+      gap: 16px;
+      margin: 16px 0;
+    }
+    .sheet {
+      border-radius: 14px;
+      background-color: #f4f9ff;
+      background-image: radial-gradient(#d5e4f5 1px, transparent 1px);
+      background-size: 16px 16px;
+      padding: 12px;
+    }
+    .art {
+      height: 286px;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+    .art svg,
+    .art img {
+      width: 100%;
+      height: 286px;
+      object-fit: contain;
+    }
+    .tools,
+    .pages {
+      margin: 8px 0;
+      justify-content: center;
+    }
+    .tools button,
+    .pages button {
+      padding: 6px 11px;
+      font-size: 14px;
+    }
+    .findings {
+      max-height: 365px;
+      overflow: auto;
+    }
+    .findings button {
+      display: block;
+      text-align: left;
+      width: 100%;
+      font-weight: 400;
+      margin: 6px 0;
+      line-height: 1.45;
+    }
+    .findings b {
+      display: block;
+      color: #a44e0b;
+      font-size: 13px;
+    }
+    .findings [aria-pressed='true'] {
+      background: #fff5e6;
+      color: #183762;
+      border-color: #e9a15b;
+    }
+    article p,
+    summary {
+      margin: 8px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: bold;
+    }
+    article {
+      overflow-wrap: anywhere;
+    }
+    textarea {
+      resize: vertical;
+    }
+    footer {
+      padding: 15px 2px;
+      color: #546986;
+    }
+    #list button:focus-visible {
+      outline-offset: -3px;
+    }
+    @media (max-width: 1050px) {
+      .layout {
+        grid-template-columns: 255px minmax(0, 1fr);
+      }
+      .preview {
+        grid-template-columns: 1fr;
+      }
+      .findings {
+        max-height: 270px;
+      }
+    }
+    @media (max-width: 730px) {
+      main {
+        padding: 12px;
+      }
+      .layout {
+        display: block;
+      }
+      .stats {
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+        margin: 12px 0;
+      }
+      #list {
+        max-height: 155px;
+      }
+      article {
+        margin-top: 12px;
+      }
+      .panel,
+      article {
+        padding: 11px;
+      }
+      header nav {
+        margin-top: 7px;
+      }
+      .art,
+      .art svg,
+      .art img {
+        height: 218px;
+      }
+      .stats b {
+        font-size: 21px;
+      }
+    }
+    .decision {
+      background: #f2f7ff;
+      padding: 10px 14px;
+      border-radius: 12px;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>玩具实验室 <small>／ 审校工作台</small></h1>
+      <nav id="scopes"></nav>
+    </header>
+    <div class="stats" id="stats"></div>
+    <p id="info"></p>
+    <div class="layout">
+      <aside class="panel">
+        <input type="search" placeholder="名称、编号或 ID" aria-label="搜索作品" id="query" />
+        <select id="series" aria-label="系列"></select
+        ><select id="rule" aria-label="筛选问题"></select>
+        <small id="count"></small>
+        <div id="list"></div>
+      </aside>
+      <article id="details"></article>
+    </div>
+    <footer>
+      <strong>审校口径</strong
+      >　自动检查覆盖数据、材料、片型、整边连接及可解码性。折纸按审校记录比对翻面、图序、状态衔接与提示色，折线位置和折法仍需复折。遮挡按步骤初始视角估算，新增片可见面积不超过
+      10% 时提示。片号从 1 开始，按整件作品编号。分组和共边提示允许保留。<br />
+      每件都需人工看图、核对原创性与实物试验。来源路径仅用于本机追溯。各版本分别统计。评审记录只保存在本机浏览器，可导出备份。
+    </footer>
+  </main>
+  <script id="data" type="application/json">
+    <!--data-->
+  </script>
+  <script>
+    <!--script-->
+  </script>
+</html>

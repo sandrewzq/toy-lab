@@ -1,17 +1,34 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, stat, writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
 import { plastic, tileBounds, tiles } from '../src/renderers/magnets'
 
 const dir = 'public'
-const textures: Record<string, string> = {}
-const { start, size } = tileBounds
-const pixels = size * 5
-await mkdir(dir, { recursive: true })
-for (const { id, color, sides } of tiles) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}"
-               viewBox="${start} ${start} ${size} ${size}">${plastic(color, sides)}</svg>`
-  const bytes = await sharp(Buffer.from(svg)).webp({ lossless: true, effort: 2 }).toBuffer()
-  textures[id] = bytes.toString('base64')
+const output = `${dir}/tiles.json`
+async function upToDate() {
+  try {
+    const [target, renderer, script] = await Promise.all([
+      stat(output),
+      stat('src/renderers/magnets.ts'),
+      stat('scripts/textures.ts'),
+    ])
+    return target.mtimeMs >= Math.max(renderer.mtimeMs, script.mtimeMs)
+  } catch {
+    return false
+  }
 }
-await writeFile(`${dir}/tiles.json`, JSON.stringify(textures))
-console.log('生成', tiles.length, '张磁力片纹理')
+if (await upToDate()) {
+  console.log('磁力片纹理已是最新，跳过生成')
+} else {
+  const textures: Record<string, string> = {}
+  const { start, size } = tileBounds
+  const pixels = size * 5
+  await mkdir(dir, { recursive: true })
+  for (const { id, color, sides } of tiles) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}"
+               viewBox="${start} ${start} ${size} ${size}">${plastic(color, sides)}</svg>`
+    const bytes = await sharp(Buffer.from(svg)).webp({ lossless: true, effort: 2 }).toBuffer()
+    textures[id] = bytes.toString('base64')
+  }
+  await writeFile(output, JSON.stringify(textures))
+  console.log('生成', tiles.length, '张磁力片纹理')
+}

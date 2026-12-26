@@ -1,18 +1,19 @@
 // Run only on the supplied trusted prototype, never on content packs.
-import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises'
+import { readFile, writeFile, mkdir, cp } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { launch, source, tablet } from './browser.mjs'
 const origin = source(process.argv[2])
-const out = process.argv[3] || 'content/magnets'
+const out = 'content/.reference/magnets'
+const active = 'content/magnets'
 const browser = await launch()
 try {
   const page = await browser.newPage(tablet)
   await page.route(/^https?:/, (r) => r.abort())
   await page.goto(origin)
-  const { pack, items, checks, scene, logo } = await page.evaluate(() => {
+  const { pack, items, checks } = await page.evaluate(() => {
     if (books.length !== 80 || !books.every((b) => b.needs)) throw Error('请选择初始化后的 80 个作品版')
     const checks = []
     const specs = {
@@ -53,8 +54,6 @@ try {
     return {
       items,
       checks,
-      scene: scene(),
-      logo: logo(),
       pack: {
         schema: 1,
         id: 'magnets',
@@ -83,14 +82,8 @@ try {
   )
   const hash = (x) => createHash('sha256').update(x).digest('hex')
   const save = async (path, data) => writeFile(path, JSON.stringify(data, null, 2) + '\n')
-  for (const dir of [out + '/works', out + '/assets', 'tests', 'public'])
-    await mkdir(dir, { recursive: true })
-  await save(out + '/pack.json', pack)
-  for (const b of items) {
-    if (!/^[a-z][a-z0-9-]*$/.test(b.id)) throw Error(b.id)
-    await save(out + '/works/' + b.id + '.json', b)
-  }
-  await save('tests/baseline.json', {
+  for (const dir of [out + '/works', 'tests']) await mkdir(dir, { recursive: true })
+  const baseline = {
     source: hash(await readFile(fileURLToPath(origin))),
     checks: checks.map(({ id, examples }, i) => ({
       id,
@@ -100,14 +93,19 @@ try {
         hash(svg.replace(/-?\d+\.\d{9,}(?:e[+-]?\d+)?/g, (n) => String(+Number(n).toFixed(8)))),
       ]),
     })),
-  })
-  for (const [name, svg] of Object.entries({ scene, logo }))
-    await writeFile(
-      'public/' + name + '.svg',
-      svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '),
-    )
-  const pdf = join(dirname(fileURLToPath(origin)), '磁力片拼搭手册·80个作品·A4打印版.pdf')
-  await copyFile(pdf, out + '/assets/manual.pdf')
+  }
+  const path = 'tests/baseline.json'
+  if (existsSync(path))
+    assert.deepEqual(baseline, JSON.parse(await readFile(path, 'utf8')), '原稿已变更，请先核对基准')
+  else await save(path, baseline)
+  await save(out + '/pack.json', pack)
+  for (const b of items) {
+    if (!/^[a-z][a-z0-9-]*$/.test(b.id)) throw Error(b.id)
+    await save(out + '/works/' + b.id + '.json', b)
+  }
+  // A second import must never replace a curated catalog or its assets.
+  if (!existsSync(active)) await cp(out, active, { recursive: true, force: false, errorOnExist: true })
+  else console.log('保留当前内容包，原稿单独存放在', out)
   console.log(
     '已导入',
     pack.series.length,
