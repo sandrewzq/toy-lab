@@ -2027,6 +2027,27 @@ nav .settings svg {
     padding: 3px;
   }
 }
+/* Keep the start button in view even when materials wrap across several rows. */
+@media screen and (orientation: portrait) and (max-width: 540px) and (max-height: 640px),
+  screen and (orientation: landscape) and (max-height: 400px) {
+  .copy .tray {
+    order: 1;
+  }
+}
+@media screen and (min-width: 961px) and (max-height: 720px) {
+  .copy {
+    display: flex;
+    flex-direction: column;
+    padding-block: 8px;
+  }
+  .copy p {
+    order: 1;
+    margin-bottom: 0;
+  }
+  .copy .actions {
+    margin-top: 12px;
+  }
+}
 .categories svg {
   width: 1.22em;
   height: 1.22em;
