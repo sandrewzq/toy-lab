@@ -184,7 +184,7 @@ await run(async (browser, url) => {
   await num(1)
   await click('.homeKey')
   await click('[data-pack=origami]')
-  await num(21)
+  await num(26)
   for (const [id, steps] of [
     ['airplane', 8],
     ['envelope', 6],
@@ -206,6 +206,11 @@ await run(async (browser, url) => {
     ['tulip', 4],
     ['cup', 6],
     ['monster', 4],
+    ['balloon', 7],
+    ['box', 6],
+    ['camera', 5],
+    ['kabuto', 7],
+    ['frog', 8],
   ]) {
     await click(card(id))
     await find('.detail').waitFor()

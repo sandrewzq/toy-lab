@@ -13,9 +13,9 @@
 
 ## 校订与下架
 
-原始手册的快照位于 `content/.reference/magnets`。导入前核对 `tests/baseline.json`，已有的工作副本和品牌图标不参与写入。当前在架 79 件磁力片共 585 步，另有 21 件折纸共 136 步。原稿数量仅用于回归测试。
+原始手册的快照位于 `content/.reference/magnets`。导入前核对 `tests/baseline.json`，已有的工作副本和品牌图标不参与写入。当前在架 79 件磁力片共 585 步，另有 26 件折纸共 169 步。原稿数量仅用于回归测试。
 
-折纸沿用磁力片的难度标签：**入门** 4～5 步，以对折、角向中心折、翻面为主，每步只做一个动作；**进阶** 6～8 步，加入重复折、收角和展开；**挑战** 9 步以上或包含撑开压平、拉出脖子等复合动作。当前折纸为入门 9 件（小方垫、小书签、小帆船、小房子、小狗、衬衫、钱包、郁金香、怪兽书签）、进阶 7 件（飞机、信封、扇子、纸帽、爱心、狐狸、纸杯）、挑战 5 件（小船、千纸鹤、东南西北、百合花、四角飞镖）。
+折纸沿用磁力片的难度标签：**入门** 4～5 步，以对折、角向中心折、翻面为主，每步只做一个动作；**进阶** 6～8 步，加入重复折、收角和展开；**挑战** 9 步以上或包含撑开压平、拉出脖子等复合动作。当前折纸为入门 10 件（小方垫、小书签、小帆船、小房子、小狗、衬衫、钱包、郁金香、怪兽书签、相机）、进阶 8 件（飞机、信封、扇子、纸帽、爱心、狐狸、纸杯、武士头盔）、挑战 8 件（小船、千纸鹤、东南西北、百合花、四角飞镖、纸气球、小盒子、跳跳蛙）。
 
 下架时从 `order` 和对应的 `legacySteps` 移除作品，如有必要改换 `featured`。编号为包内唯一正整数，可以留空号，保留其余作品的 ID 和编号。将待复核材料移入 `content/.review/`，重新生成索引。点号目录不会被识别为内容包。APK 只打包索引列出的数据与引用图片。
 
@@ -41,7 +41,7 @@
 }
 ```
 
-文件 `works/boat.json` 在通用字段之外填写 `images`，第一张为成品图，后面每步一张。文件放到同包 `assets/` 下，使用小写英文、数字、下划线或连字符组成的文件名，格式为 PNG、JPG 或 WebP。此类教程无需磁力片坐标。长方形纸作品的第一种材料记 1，正方形纸作品的第二种材料记 1；四角飞镖使用两张正方形纸，在对应步骤分别记入 1。可参考本地 `content/origami`：`sources/kit.mjs` 提供与小船相同的画法工具，`airplane.mjs`、`envelope.mjs`、`fan.mjs`、`shirt.mjs`、`hat.mjs`、`wallet.mjs`、`house.mjs`、`dog.mjs`、`crane.mjs`、`coaster.mjs`、`bookmark.mjs`、`sailboat.mjs`、`fortune.mjs`、`lily.mjs`、`heart.mjs`、`fox.mjs`、`star.mjs`、`tulip.mjs`、`cup.mjs`、`monster.mjs` 会同时写入作品数据、步骤图和 `review/<id>.json` 审校记录；`boat.mjs` 只重建小船的作品和步骤图，审校记录保留在 `review/boat.json`。运行后执行 `npm run content` 生成索引和缩略图，再运行 `npm run review` 检查。也可参考 `tests/content.test.ts` 的临时样本，正式图鉴只载入有真实内容的包。
+文件 `works/boat.json` 在通用字段之外填写 `images`，第一张为成品图，后面每步一张。文件放到同包 `assets/` 下，使用小写英文、数字、下划线或连字符组成的文件名，格式为 PNG、JPG 或 WebP。此类教程无需磁力片坐标。长方形纸作品的第一种材料记 1，正方形纸作品的第二种材料记 1；四角飞镖使用两张正方形纸，在对应步骤分别记入 1。可参考本地 `content/origami`：`sources/kit.mjs` 提供与小船相同的画法工具，`airplane.mjs`、`envelope.mjs`、`fan.mjs`、`shirt.mjs`、`hat.mjs`、`wallet.mjs`、`house.mjs`、`dog.mjs`、`crane.mjs`、`coaster.mjs`、`bookmark.mjs`、`sailboat.mjs`、`fortune.mjs`、`lily.mjs`、`heart.mjs`、`fox.mjs`、`star.mjs`、`tulip.mjs`、`cup.mjs`、`monster.mjs`、`balloon.mjs`、`box.mjs`、`camera.mjs`、`kabuto.mjs`、`frog.mjs` 会同时写入作品数据、步骤图和 `review/<id>.json` 审校记录；`boat.mjs` 只重建小船的作品和步骤图，审校记录保留在 `review/boat.json`。运行后执行 `npm run content` 生成索引和缩略图，再运行 `npm run review` 检查。也可参考 `tests/content.test.ts` 的临时样本，正式图鉴只载入有真实内容的包。
 
 若需要七巧板旋转等专用交互，在应用中新增渲染模块，扩展 `src/types.ts` 和 `src/validate.ts`，接入 `Artwork.vue`、材料组件和 `scripts/content.ts`。内容包只描述数据。禁止由包传入脚本、函数或 HTML。
 

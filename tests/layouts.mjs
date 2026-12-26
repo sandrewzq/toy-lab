@@ -199,6 +199,11 @@ async function inspect(sample) {
     ['tulip', 4],
     ['cup', 6],
     ['monster', 4],
+    ['balloon', 7],
+    ['box', 6],
+    ['camera', 5],
+    ['kabuto', 7],
+    ['frog', 8],
   ]
   let paperSteps = 0
   for (const [i, [id, expected]] of paperWorks.entries()) {
@@ -238,7 +243,7 @@ async function inspect(sample) {
     await tap('.guideHead > button')
     await wait('.detail')
   }
-  check(paperSteps === 136, 'paper total steps')
+  check(paperSteps === 169, 'paper total steps')
   return { view, count, steps, paperSteps, expectedSteps, minDrawing, minWidth, minSlider, failures }
 }
 
