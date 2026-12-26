@@ -123,15 +123,15 @@ handout('步骤渲染缓存与预热视图', () => {
   const motion = work('treasure')
   assert.notEqual(picture(motion, { demo: 0.2 }), picture(motion, { demo: 0.8 }))
 })
-handout('折纸 13 个作品 · 6 入门 / 5 进阶 / 2 挑战 · 86 步 · 逐件审校记录', () => {
+handout('折纸 21 个作品 · 9 入门 / 7 进阶 / 5 挑战 · 136 步 · 逐件审校记录', () => {
   const o: Catalog = read('content/origami/index.json')
   validateCatalog(o)
-  assert.equal(o.items.length, 13)
+  assert.equal(o.items.length, 21)
   assert.deepEqual(
     [1, 2, 3].map((level) => o.items.filter((b) => b.level === level).length),
-    [6, 5, 2],
+    [9, 7, 5],
   )
-  assert.equal(o.items.reduce((n, b) => n + b.length, 0), 86)
+  assert.equal(o.items.reduce((n, b) => n + b.length, 0), 136)
   for (const id of o.order) assert(existsSync('content/origami/review/' + id + '.json'))
 })
 handout('拒绝非法几何和可执行内容', () => {

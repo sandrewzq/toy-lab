@@ -182,15 +182,23 @@ async function inspect(sample) {
     ['airplane', 8],
     ['envelope', 6],
     ['fan', 6],
-    ['shirt', 7],
+    ['shirt', 5],
     ['hat', 6],
     ['wallet', 5],
     ['house', 5],
-    ['dog', 5],
-    ['crane', 9],
+    ['dog', 4],
+    ['crane', 11],
     ['coaster', 4],
     ['bookmark', 4],
-    ['sailboat', 4],
+    ['sailboat', 5],
+    ['fortune', 7],
+    ['lily', 8],
+    ['heart', 7],
+    ['fox', 7],
+    ['star', 7],
+    ['tulip', 4],
+    ['cup', 6],
+    ['monster', 4],
   ]
   let paperSteps = 0
   for (const [i, [id, expected]] of paperWorks.entries()) {
@@ -230,7 +238,7 @@ async function inspect(sample) {
     await tap('.guideHead > button')
     await wait('.detail')
   }
-  check(paperSteps === 86, 'paper total steps')
+  check(paperSteps === 136, 'paper total steps')
   return { view, count, steps, paperSteps, expectedSteps, minDrawing, minWidth, minSlider, failures }
 }
 

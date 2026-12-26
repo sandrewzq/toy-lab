@@ -76,7 +76,7 @@ await run(async (browser, url) => {
   const y = await p.evaluate(() => scrollY)
   await click(card('castle'))
   await find('.detail').waitFor()
-  assert.equal(await find('defs image').count(), 22)
+  assert.equal(await find('defs image').count(), 66)
   await find('defs image').evaluateAll((images) => Promise.all(images.map((image) => image.decode())))
   await click('.detail .heart')
   await shot('castle')
@@ -184,20 +184,28 @@ await run(async (browser, url) => {
   await num(1)
   await click('.homeKey')
   await click('[data-pack=origami]')
-  await num(13)
+  await num(21)
   for (const [id, steps] of [
     ['airplane', 8],
     ['envelope', 6],
     ['fan', 6],
-    ['shirt', 7],
+    ['shirt', 5],
     ['hat', 6],
     ['wallet', 5],
     ['house', 5],
-    ['dog', 5],
-    ['crane', 9],
+    ['dog', 4],
+    ['crane', 11],
     ['coaster', 4],
     ['bookmark', 4],
-    ['sailboat', 4],
+    ['sailboat', 5],
+    ['fortune', 7],
+    ['lily', 8],
+    ['heart', 7],
+    ['fox', 7],
+    ['star', 7],
+    ['tulip', 4],
+    ['cup', 6],
+    ['monster', 4],
   ]) {
     await click(card(id))
     await find('.detail').waitFor()
