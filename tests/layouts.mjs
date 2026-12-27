@@ -26,6 +26,7 @@ const viewports = quick
   ? [
       [320, 480],
       [480, 320],
+      [320, 568],
       [360, 540],
       [1024, 600],
       [360, 640],
@@ -156,6 +157,7 @@ async function inspect(sample) {
       minDrawing = Math.min(minDrawing, Math.round(r.height))
       minWidth = Math.min(minWidth, Math.round(r.width))
       check(r.height >= 145 && r.width >= 210, 'drawing size')
+      check(q('.progress i').getBoundingClientRect().width >= 1, 'progress segment width')
       check(q('.guide').scrollWidth <= q('.guide').clientWidth + 1, 'guide width')
       check(q('.guide').scrollHeight <= q('.guide').clientHeight + 1, 'guide height')
       touch('.guideHead button')
