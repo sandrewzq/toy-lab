@@ -82,16 +82,6 @@ export async function audit(root: string, pilotRoot?: string, archive = false) {
               ? join(pilotRoot!, '..', '04-泡泡小鱼', 'fish-fan.候选.json')
               : join(pilotRoot!, 'sources', 'magnets.ts')
         if (scope === '原稿') record.source = 'tests/baseline.json'
-        if (!record.source && scope === '在架') {
-          const src = join(root, '.reference', p.id, 'works', id + '.json')
-          if (existsSync(src)) {
-            try {
-              if (read(src).id === id) record.source = src
-            } catch {
-              /* Missing provenance is reported separately. */
-            }
-          }
-        }
         const issues = await checkWork(p, w, i, dir, record, scope === '在架')
         if (numbers.has(w.number))
           issues.push({ code: 'serial', level: 'error', message: '包内编号重复。' })

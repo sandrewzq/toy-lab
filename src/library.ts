@@ -2,6 +2,11 @@ import type { Card, Catalog, Work } from './types'
 import { validId } from './types'
 import { validateCatalog, validateWork } from './validate'
 export const key = (p: Catalog, b: Card) => p.id + '/' + b.id
+// Work categories reference stable indices, even when an entire series is retired.
+export function activeSeries(p: Catalog) {
+  const used = new Set(p.items.map((b) => b.cat))
+  return p.series.map((name, cat) => ({ name, cat })).filter(({ cat }) => used.has(cat))
+}
 // A standalone trial can embed a small offline pack in the document.
 const data = typeof document === 'undefined' ? null : document.getElementById('offline-pack')
 const offline = data?.textContent ? JSON.parse(data.textContent) : undefined

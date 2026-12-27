@@ -482,18 +482,22 @@ function paintOrder(faces: Face[]) {
 function camera(book: Work, step: number, angle: number) {
   const { id, flat } = book
   const castle = id === 'castle'
+  const onBack = step < (book.onBackSteps ?? 0)
+  const elevation = onBack ? Math.max(58, book.el ?? 0) : (book.el ?? 26)
   const a =
       ((angle + (step === book.backStep ? 180 : 0) + (flat ? 0 : castle ? 22 : (book.az ?? 32))) *
         Math.PI) /
       180,
-    b = ((flat ? 90 : castle ? 21 : id === 'box' ? 34 : (book.el ?? 26)) * Math.PI) / 180
+    b = ((flat ? 90 : castle ? 21 : id === 'box' ? 34 : elevation) * Math.PI) / 180
   const [ca, sa, cb, sb] = [Math.cos(a), Math.sin(a), Math.cos(b), Math.sin(b)]
   const project = ([x, y, z]: Vec) => [
     (ca * x + sa * y) * 100,
     (sa * sb * x - ca * sb * y - cb * z) * 100,
     (sa * cb * x - ca * cb * y + sb * z) * 100,
   ]
-  return { project, ca, sa, sb }
+  // Lower the back onto the table for assembly, keeping the top away from the builder.
+  const laidDown = ([x, y, z]: Vec) => project([x, z, -y])
+  return { project: onBack ? laidDown : project, ca, sa, sb }
 }
 function projectTiles(all: Piece[], project: (p: Vec) => Vec) {
   return all
@@ -506,10 +510,34 @@ export function stepLayers(book: Work, step: number, angle: number) {
   const faces = projectTiles(book.pieces, camera(book, step, angle).project).filter((f) => f.step <= step)
   return book.flat ? faces : paintOrder(faces)
 }
-// Sliding a ball changes only the trail. Reuse the board and all tile instances.
+// A cutaway shows the card and axle inside the dispenser, even behind tiles.
+function gate(project: (p: Vec) => Vec, t: number, blade: boolean) {
+  const turn = Math.min(1, t / 0.1) * 80
+  const tilt = (turn * Math.PI) / 180
+  const front = project([0.5, -0.14, 0.9]).slice(0, 2)
+  const rear = project([0.5, 0.96, 0.9]).slice(0, 2)
+  const corners = [
+    [-0.41, 0.09],
+    [0.41, 0.09],
+    [0.41, 0.91],
+    [-0.41, 0.91],
+  ].map(([x, y]) => project([0.5 + x * Math.cos(tilt), y, 0.9 + x * Math.sin(tilt)]).slice(0, 2))
+  const card = blade
+    ? `<polygon points="${xy(corners)}" fill="#fff3aa" fill-opacity=".85" stroke="#a75310" stroke-width="3" stroke-dasharray="6 3"/>`
+    : ''
+  return `<g class="gate">${card}<polyline points="${xy([front, rear])}" stroke="#15365b" stroke-width="9"/><polyline points="${xy([front, rear])}" stroke="#bbeaff" stroke-width="5"/><g transform="translate(${coord(front)}) rotate(${-turn})"><circle r="21" fill="#1761bc" stroke="#133c7f" stroke-width="3"/><circle r="17" fill="#1589ed" stroke="#98e7ff" stroke-width="2"/><rect x="-15" y="-4" width="30" height="8" rx="4" fill="white"/></g></g>`
+}
+
+// Reuse the board and all tile instances while the slider moves.
 export function ballLayer(book: Work, angle: number, t: number) {
   if (book.motion?.kind !== 'ball') return ''
-  return trace(book.motion.path, t, camera(book, 99, angle).project)
+  const { project } = camera(book, 99, angle)
+  const { path, secondPath } = book.motion
+  const mechanism = book.gateStep === undefined ? '' : gate(project, t, true)
+  return (
+    trace(path, t, project, undefined, book.motion.marker === 'train', mechanism) +
+    (secondPath ? trace(secondPath, t, project, '#1856df') : '')
+  )
 }
 const pictureCache = new WeakMap<Work, Map<string, string>>()
 const pictureCacheLimit = 64
@@ -558,6 +586,7 @@ export function picture(book: Work, opts: View = {}) {
     verts.push(...body.bounds)
   }
   if (dyn?.path) verts.push(...dyn.path.map(project))
+  if (dyn?.kind === 'ball' && dyn.secondPath) verts.push(...dyn.secondPath.map(project))
   if (dyn && dyn.kind !== 'ball')
     for (const u of [0, 0.5, 1]) verts.push(...move(book.pieces, dyn, u).flatMap((f) => f.p.map(project)))
   let xs = verts.map((p) => p[0]),
@@ -566,7 +595,7 @@ export function picture(book: Work, opts: View = {}) {
     y = Math.min(...ys),
     w = Math.max(...xs) - x,
     h = Math.max(...ys) - y
-  const pad = dyn?.path ? 21 : 5
+  const pad = dyn?.kind === 'ball' && dyn.marker === 'train' ? 44 : dyn?.path ? 21 : 5
   let draw = ''
   if (shadow && !flat) {
     const ground = bases.size
@@ -679,7 +708,9 @@ export function picture(book: Work, opts: View = {}) {
   }
   if (step === 99 && book.labels)
     for (const [kind, mx, my, sz] of book.labels) draw += stamp(kind, mx * 100, my * 100, sz)
-  if (dyn?.path) draw += opts.separatePath ? '<g class="trail"></g>' : trace(dyn.path, t, project)
+  if (book.gateStep !== undefined && step !== 99 && step >= book.gateStep)
+    draw += gate(project, 0, step > book.gateStep)
+  if (dyn?.path) draw += opts.separatePath ? '<g class="trail"></g>' : ballLayer(book, angle, t)
   if ((castle || (id === 'bridge' && opts.measure)) && step === 0) {
     const offset = castle ? 0 : 1
     const corners = [
@@ -770,7 +801,14 @@ function stamp(kind: string, x = 0, y = 0, s = 1) {
   }
   return `<g transform="translate(${round(x)} ${round(y)}) scale(${s})" fill="#182d48">${glyphs[kind]}</g>`
 }
-function trace(path: Vec[], value: number, project: (p: Vec) => Vec) {
+function trace(
+  path: Vec[],
+  value: number,
+  project: (p: Vec) => Vec,
+  color = '#ff6843',
+  train = false,
+  mechanism = '',
+) {
   const pts = path.map((p) => project(p).slice(0, 2))
   const lengths = path.slice(1).map((p, i) => Math.hypot(...p.map((c, k) => c - path[i][k])))
   let left = value * lengths.reduce((a, v) => a + v, 0),
@@ -782,5 +820,11 @@ function trace(path: Vec[], value: number, project: (p: Vec) => Vec) {
     left -= d
   }
   const q = coord(walked[walked.length - 1])
-  return `<g fill="none" stroke-linejoin="round" stroke-linecap="round"><polyline points="${xy(walked)}" stroke="white" stroke-width="10"/><polyline points="${xy(walked)}" stroke="#293e64" stroke-width="5" stroke-dasharray="9 10"/><g transform="translate(${q})"><circle r="18" fill="#fff" stroke="#233455" stroke-width="3"/><circle r="13" fill="#ff6843"/><circle r="4" cx="-5" cy="-4" fill="#ffefb6"/></g></g>`
+  const end = walked.length - 1
+  const [dx, dy] = pts[end].map((c, k) => c - pts[end - 1][k])
+  const heading = (Math.atan2(dy, dx) * 180) / Math.PI
+  const marker = train
+    ? `<g class="train" transform="rotate(${heading}) scale(1 ${dx < 0 ? -1 : 1})" stroke="#12305d" stroke-width="3"><circle cx="-19" cy="11" r="5" fill="#557398"/><circle cx="16" cy="11" r="5" fill="#557398"/><path d="M-33 10V-10Q-33-16-27-16H5Q19-16 33 1Q41 10 29 10Z" fill="#fff"/><path d="M5-13H10Q18-12 26-3H10Z" fill="#1961a6" stroke="none"/><path d="M-28-7H-24M-16-7H-12M-4-7H0" stroke-width="6"/><path d="M-30 2H8L30 6" stroke="#ed3c47" stroke-width="4"/></g>`
+    : `<circle r="18" fill="#fff" stroke="#233455" stroke-width="3"/><circle r="13" fill="${color}"/><circle r="4" cx="-5" cy="-4" fill="#ffefb6"/>`
+  return `<g fill="none" stroke-linejoin="round" stroke-linecap="round"><polyline points="${xy(walked)}" stroke="white" stroke-width="10"/><polyline points="${xy(walked)}" stroke="#293e64" stroke-width="5" stroke-dasharray="9 10"/>${mechanism}<g transform="translate(${q})">${marker}</g></g>`
 }

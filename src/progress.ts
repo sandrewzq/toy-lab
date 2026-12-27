@@ -41,8 +41,32 @@ export function remapLegacy(records: Record<string, RecordValue>, packs: Catalog
   }
   return changed
 }
+// Edition 2 keeps all steps before a changed assembly. A piece within a
+// rewritten step cannot be carried over even when its step number is unchanged.
+export function remapRebuilt(records: Record<string, RecordValue>, packs: Catalog[]) {
+  let changed = false
+  for (const p of packs) {
+    for (const [id, first] of Object.entries(p.rebuildFrom ?? {})) {
+      const k = p.id + '/' + id + ':step'
+      const saved = records[k]
+      if (!saved || (saved.edition ?? 0) >= 2) continue
+      records[k] =
+        saved.value < first
+          ? { ...saved, edition: 2 }
+          : {
+              value: first,
+              at: saved.at,
+              edition: 2,
+              restart: first === 0 && (saved.value > 0 || !!saved.restart),
+            }
+      changed = true
+    }
+  }
+  return changed
+}
 export function upgradeProgress(packs: Catalog[]) {
-  let changed = remapLegacy(state, packs)
+  const legacy = remapLegacy(state, packs)
+  let changed = remapRebuilt(state, packs) || legacy
   // The first trial saved a five-piece open crossing. Its steps and completion
   // do not transfer to the continuous figure eight. Keep the favourite.
   if (
@@ -65,7 +89,9 @@ export function change(key: string, field: Field, value: number, piece?: number 
   state[key + ':' + field] = {
     value,
     at: Date.now(),
-    ...(field === 'step' ? { edition: 1, piece: piece ?? undefined } : {}),
+    ...(field === 'step'
+      ? { edition: key.startsWith('magnets/') ? 2 : 1, piece: piece ?? undefined }
+      : {}),
   }
   persist()
 }

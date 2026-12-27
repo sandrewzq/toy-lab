@@ -14,6 +14,7 @@ export interface Pack {
   featured: string
   order: string[]
   legacySteps?: Record<string, number[]>
+  rebuildFrom?: Record<string, number>
 }
 export interface Card {
   id: string
@@ -49,7 +50,7 @@ export type Motion = {
   | { kind: 'hinge'; count: number; max: number }
   | { kind: 'accordion'; start: number; range: number }
   | { kind: 'bridge'; max: number }
-  | { kind: 'ball'; path: number[][] }
+  | { kind: 'ball'; path: number[][]; secondPath?: number[][]; marker?: 'train' }
 )
 export interface Work extends Omit<Card, 'length' | 'version'> {
   note: string
@@ -62,6 +63,8 @@ export interface Work extends Omit<Card, 'length' | 'version'> {
   az?: number
   el?: number
   backStep?: number
+  gateStep?: number
+  onBackSteps?: number
   labels?: [string, number, number, number?][]
   motion?: Motion
 }

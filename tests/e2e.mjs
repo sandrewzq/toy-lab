@@ -34,13 +34,13 @@ await run(async (browser, url) => {
   await find('.shelf .empty').waitFor()
   await click('.shelf .primary')
   await click('[data-pack=magnets]')
-  await num(74)
+  await num(36)
   await shot('tablet-landscape')
   assert.equal(await find('svg.toy').count(), 0)
   assert(!requests.some((path) => path.includes('/works/')))
   assert(requests.filter((path) => path.endsWith('/tiles.json')).length <= 1)
   const countThumb = requests.filter((s) => s.includes('/thumbs/')).length
-  assert(countThumb < 74)
+  assert(countThumb < 36)
   console.log('首屏缩略图请求数', countThumb)
   await p.setViewportSize({ width: 800, height: 1280 })
   await shot('tablet-portrait')
@@ -49,35 +49,47 @@ await run(async (browser, url) => {
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 390)
   await p.setViewportSize(tablet.viewport)
   await click('.switch button:nth-child(2)')
-  await num(33)
+  await num(4)
   await click('.switch button:nth-child(3)')
-  await num(41)
+  await num(32)
   await click('.switch button:first-child')
   await click('.categories button:nth-child(3)')
-  await num(14)
+  await num(5)
+  assert.equal(await find('.categories button').count(), 8)
+  assert.equal(await find('.categories button').filter({ hasText: '恐龙时代' }).count(), 0)
+  assert.match(await find('footer').innerText(), /7 个系列/)
+  await p.getByRole('button', { name: '交通工具', exact: true }).click()
+  await num(7)
+  await find(card('rescue')).waitFor()
   await click('.categories button:first-child')
   const q = find('input[type=search]')
-  for (const name of ['56', '彩虹城堡', '长脖子恐龙', '80']) {
+  for (const name of ['56', '彩虹城堡', '高高长颈鹿', '80']) {
     await q.fill(name)
     await num(1)
   }
-  for (const [term, id] of [['直升机', 'rescue'], ['吊车', 'crane']]) {
+  for (const [term, id] of [['直升机', 'rescue'], ['快递车', 'delivery'], ['极地冰屋', 'igloo'], ['冲线赛', 'race'], ['钻石球', 'crystal'], ['滚球塔', 'zigzag'], ['扭蛋机', 'capsule'], ['弹珠机', 'pinball'], ['高铁回旋隧道', 'express'], ['西安钟楼', 'bell']]) {
     await q.fill(term)
     await find(card(id)).waitFor()
   }
-  await q.fill('丛林坦克')
-  await num(0)
+  for (const removed of [
+    '丛林坦克', '回头小兔', '小霸王龙', '红色小汽车', '田野风车',
+    '彩背剑龙', '长颈腕龙', '蒸汽小火车', '双层巴士', '敞篷运货车', '云梯消防车',
+    '大钳螃蟹', '小直升机', '尖顶小屋', '彩虹小镇', '开合吊桥', '港口吊车',
+  ]) {
+    await q.fill(removed)
+    await num(0)
+  }
   await q.fill('飞机')
   for (const id of ['jet', 'biplane']) await find(card(id)).waitFor()
   await q.fill('')
   await click('.searchRow button')
   await p.getByLabel('小车底盘', { exact: true }).fill('0')
   await click('.modalFoot .primary')
-  await num(67)
-  for (const id of ['delivery', 'farmcart', 'camper', 'jet', 'biplane', 'rescue', 'crane'])
+  await num(30)
+  for (const id of ['delivery', 'farmcart', 'camper', 'jet', 'biplane', 'rescue'])
     assert.equal(await find(card(id)).count(), 0)
   await click('.applied button')
-  await num(74)
+  await num(36)
   await click('.searchRow button')
   await p.getByLabel('方片', { exact: true }).fill('0')
   await click('.ranks button:nth-child(3)')
@@ -86,7 +98,7 @@ await run(async (browser, url) => {
   assert.equal(await find('[data-id=star]').count(), 1)
   assert.equal(await find('.card .rank:not(.rank2)').count(), 0)
   await click('.applied button')
-  await num(74)
+  await num(36)
   await click('.switch button:nth-child(3)')
   await find(card('castle')).scrollIntoViewIfNeeded()
   const y = await p.evaluate(() => scrollY)
@@ -135,13 +147,13 @@ await run(async (browser, url) => {
   await p.goBack()
   await find('.detail').waitFor()
   await back()
-  await num(41)
+  await num(32)
   await p.waitForTimeout(120)
   const y2 = await p.evaluate(() => scrollY)
   assert(Math.abs(y2 - y) < 3, JSON.stringify({ y, y2 }))
   await p.reload()
   await click('[data-pack=magnets]')
-  await num(74)
+  await num(36)
   assert.equal(await find('[data-id=castle] .heart').getAttribute('aria-pressed'), 'true')
   await click(test('hero'))
   await find('.guide').waitFor()
@@ -150,7 +162,7 @@ await run(async (browser, url) => {
   await find('.detail').waitFor()
   await back()
   assert.equal(await find('[data-id=castle] .made').count(), 1)
-  for (const id of ['treasure', 'slide', 'track', 'lift', 'goal', 'maze']) {
+  for (const id of ['treasure', 'slide', 'track', 'goal', 'maze', 'race', 'zigzag', 'capsule', 'pinball', 'express']) {
     await click(card(id))
     await find('.motion input').press('Home')
     await p.evaluate(
@@ -164,13 +176,16 @@ await run(async (browser, url) => {
     )
     assert.equal(await find('.motion input').inputValue(), '100', id)
     assert.equal(await find('.guide').count(), 0)
-    if (['maze', 'treasure'].includes(id)) await shot(id)
+    if (id === 'express') assert.equal(await find('.trail .train').count(), 1)
+    if (id === 'capsule') assert.equal(await find('.trail .gate').count(), 1)
+    if (id === 'race') assert.equal(await find('.trail polyline').count(), 4)
+    if (['maze', 'treasure', 'race', 'zigzag', 'capsule', 'pinball', 'express'].includes(id)) await shot(id)
     await back()
   }
   const firstPhoto = await find('[data-id=fish] img').elementHandle()
   const startCycle = requests.length
   for (let n = 0; n < 12; n++) {
-    await click(card(n % 2 ? 'house' : 'fish'))
+    await click(card(n % 2 ? 'garage' : 'fish'))
     await find('.detail').waitFor()
     if (!n) await shot('flat')
     await back()
@@ -196,7 +211,7 @@ await run(async (browser, url) => {
     ),
   )
   await back()
-  await q.fill('喷水鲸鱼')
+  await q.fill('双车位车库')
   await num(1)
   await click('.homeKey')
   await click('[data-pack=origami]')
@@ -266,7 +281,7 @@ await run(async (browser, url) => {
   await click('.shelf .crumb button')
   await click('[data-pack=magnets]')
   await num(1)
-  assert.equal(await q.inputValue(), '喷水鲸鱼')
+  assert.equal(await q.inputValue(), '双车位车库')
   assert.deepEqual(errors, [])
   await writeFile(
     'reports/e2e.json',
@@ -278,7 +293,7 @@ await run(async (browser, url) => {
         y2,
         cycles: 12,
         workReads,
-        motions: 6,
+        motions: 5,
         errors,
       },
       null,
@@ -315,7 +330,7 @@ await run(async (browser, url) => {
   await click('[data-test=start]')
   await click('[data-test=next]')
   await click('[aria-label=对照成品]')
-  await page.waitForFunction(() => document.querySelectorAll('.guide use').length === 46)
+  await page.waitForFunction(() => document.querySelectorAll('.guide use').length === 47)
   await click('[aria-label=回到本步]')
   assert.equal(await page.locator('.number').textContent(), '2')
   await page.route('**/content/packs.json', (r) => r.fulfill({ json: [] }), { times: 1 })

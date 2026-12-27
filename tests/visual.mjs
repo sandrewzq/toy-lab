@@ -1,4 +1,4 @@
-// Run with tsx after a production build and a local import.
+// Run with tsx after a production build. --original requires a separate historical import.
 // Compare the new on-screen textures with the original vector tiles in the same Chrome process.
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -7,7 +7,7 @@ import { launch } from '../scripts/browser.mjs'
 import { defs, screenDefs, picture } from '../src/renderers/magnets.ts'
 
 const load = async (path) => JSON.parse(await readFile(path, 'utf8'))
-const current = process.argv.includes('--current')
+const current = !process.argv.includes('--original')
 const textures = await load('dist/tiles.json')
 const variants = []
 if (current) {
@@ -17,7 +17,7 @@ if (current) {
     variants.push({ work, view: {} })
     work.steps.forEach((_, step) => variants.push({ work, view: { step, shadow: false } }))
   }
-  assert.equal(variants.length, 692)
+  assert.equal(variants.length, 413)
 } else {
   const { checks } = await load('tests/baseline.json')
   for (const { id, examples } of checks) {

@@ -249,7 +249,7 @@ function motion(w: Work, send: Send) {
     hinge: ['count', 'max'],
     bridge: ['max'],
     accordion: ['start', 'range'],
-    ball: ['path'],
+    ball: ['path', 'secondPath', 'marker'],
   }[m.kind]
   if (
     !Array.isArray(keys) ||
@@ -260,28 +260,32 @@ function motion(w: Work, send: Send) {
   )
     return bad('机关参数或默认位置无效。')
   if (m.kind === 'ball') {
-    if (
-      !Array.isArray(m.path) ||
-      m.path.length < 2 ||
-      m.path.some(
-        (v, i) =>
-          !Array.isArray(v) ||
-          v.length !== 3 ||
-          !v.every(Number.isFinite) ||
-          (i > 0 && close(v, m.path[i - 1])),
+    if (m.marker !== undefined && m.marker !== 'train') return bad('未知路径标记。')
+    const paths = m.secondPath === undefined ? [m.path] : [m.path, m.secondPath]
+    for (const [lane, path] of paths.entries()) {
+      if (
+        !Array.isArray(path) ||
+        path.length < 2 ||
+        path.some(
+          (v, i) =>
+            !Array.isArray(v) ||
+            v.length !== 3 ||
+            !v.every(Number.isFinite) ||
+            (i > 0 && close(v, path[i - 1])),
+        )
       )
-    )
-      return bad('小球路径缺失、坐标无效或相邻点重合。')
-    for (const [i, f] of w.pieces.entries()) {
-      const segment = m.path.findIndex((v, j) => j > 0 && crossesFace(m.path[j - 1], v, f.p))
-      if (segment > 0)
-        send({
-          code: 'ball-wall',
-          level: 'review',
-          step: f.step + 1,
-          pieces: [i + 1],
-          message: '球心路径第 ' + segment + ' 段碰到片面，请核对球道。',
-        })
+        return bad('小球路径缺失、坐标无效或相邻点重合。')
+      for (const [i, f] of w.pieces.entries()) {
+        const segment = path.findIndex((v, j) => j > 0 && crossesFace(path[j - 1], v, f.p))
+        if (segment > 0)
+          send({
+            code: 'ball-wall',
+            level: 'review',
+            step: f.step + 1,
+            pieces: [i + 1],
+            message: '第 ' + (lane + 1) + ' 条球心路径第 ' + segment + ' 段碰到片面，请核对球道。',
+          })
+      }
     }
     return
   }
@@ -401,6 +405,28 @@ export function geometry(w: Work, send: Send) {
   const edgeUses = new Map<string, number[]>()
   const point = (p: V) => p.map((v) => Math.round(v / eps)).join(',')
   const key = (a: V, b: V) => [point(a), point(b)].sort().join('/')
+  // A folded pair of triangular faces can be fitted together into a notch.
+  // Check both outside seams against the existing bowl before accepting the fold.
+  function foldedPair(i: number, low: V) {
+    const { step, p } = pieces[i]
+    const other = pieces[i + 1]
+    if (
+      pieces[i - 1]?.step === step ||
+      other?.step !== step ||
+      pieces[i + 2]?.step === step ||
+      other.p.length !== 3
+    )
+      return false
+    const q = other.p
+    if (!q.some((v) => close(v, low)) || length(cross(normal(p), normal(q))) < eps) return false
+    const ridge = p.find((v) => !close(v, low) && q.some((u) => close(u, v)))
+    if (!ridge) return false
+    return [p, q].every((face) => {
+      const end = face.find((v) => !close(v, low) && !close(v, ridge))
+      return end && end[2] > low[2] + eps && end[2] < ridge[2] - eps && edgeUses.has(key(low, end))
+    })
+  }
+  const back = Math.max(...pieces.flatMap((f) => f.p.map((v) => v[1])))
   let previous = 0
   for (const [i, f] of pieces.entries()) {
     const { p, step } = f
@@ -429,15 +455,48 @@ export function geometry(w: Work, send: Send) {
     }
     if (i && !joined && pieces.slice(i + 1).some((g) => g.step === step && connected(f, g)))
       warn('placement', '放这片时还没有共边，同一步稍后才接上。请核对逐片顺序。')
-    const z = Math.min(...p.map((v) => v[2]))
+    const onBack = step < (w.onBackSteps ?? 0)
+    const height = (v: V) => (onBack ? back - v[1] : v[2])
+    const z = Math.min(...p.map(height))
     const base: [V, V][] = []
     for (let j = 0; j < p.length; j++)
-      if (Math.abs(p[j][2] - z) < eps && Math.abs(next(p, j)[2] - z) < eps) base.push([p[j], next(p, j)])
+      if (Math.abs(height(p[j]) - z) < eps && Math.abs(height(next(p, j)) - z) < eps)
+        base.push([p[j], next(p, j)])
     const earlier: [V, V][] = []
     for (let j = 0; j < i; j++)
       if (pieces[j].shape !== 'car')
         for (let k = 0; k < pieces[j].p.length; k++) earlier.push([pieces[j].p[k], next(pieces[j].p, k)])
+    // An inverted triangle or diamond has no horizontal bottom edge. Both sloping
+    // edges must already be engaged all the way to the lowest vertex.
+    const wedged =
+      (p.length === 3 || pieceShape(f) === 'square') &&
+      !base.length &&
+      p.every(
+        (v, k) => Math.min(height(v), height(next(p, k))) > z + eps || edgeUses.has(key(v, next(p, k))),
+      )
+    // A lintel above an opening needs full joins on both upright edges.
+    const lintel =
+      !onBack &&
+      pieceShape(f) === 'rect' &&
+      base.length === 1 &&
+      p.filter((v, k) => {
+        const b = next(p, k)
+        return (
+          Math.abs(v[2] - b[2]) > eps &&
+          Math.hypot(v[0] - b[0], v[1] - b[1]) < eps &&
+          edgeUses.has(key(v, b))
+        )
+      }).length === 2
     const supported =
+      lintel ||
+      wedged ||
+      (!onBack &&
+        p.length === 3 &&
+        !base.length &&
+        foldedPair(
+          i,
+          p.find((v) => height(v) === z)!,
+        )) ||
       seated ||
       f.shape === 'car' ||
       base.some(([a, b]) => edgeUses.has(key(a, b)) || earlier.some(([c, d]) => edgesOverlap(a, b, c, d)))

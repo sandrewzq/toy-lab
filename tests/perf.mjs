@@ -4,9 +4,11 @@ import { writeFile } from 'node:fs/promises'
 const rounds = 3
 const median = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)]
 await run(async (browser, base) => {
-  const runs = { original: [], offline: [] }
+  const compare = Boolean(process.argv[2] || process.env.SOURCE)
+  const runs = compare ? { original: [], offline: [] } : { offline: [] }
   for (let i = 0; i < rounds; i++) {
-    for (const name of i % 2 ? ['offline', 'original'] : ['original', 'offline']) {
+    const names = Object.keys(runs)
+    for (const name of i % 2 ? names.reverse() : names) {
       const context = await browser.newContext(tablet)
       try {
         const p = await context.newPage()
@@ -16,7 +18,7 @@ await run(async (browser, base) => {
             const observer = new MutationObserver(() => {
               const original = location.pathname === '/original.html'
               if (!original) document.querySelector('[data-pack=magnets]')?.click()
-              if (document.querySelectorAll('.card').length !== (original ? 80 : 74)) return
+              if (document.querySelectorAll('.card').length !== (original ? 80 : 36)) return
               observer.disconnect()
               const imgs = [...document.images].filter((x) => x.getBoundingClientRect().top < innerHeight)
               Promise.all(imgs.map((x) => x.decode())).then(() =>
@@ -26,9 +28,10 @@ await run(async (browser, base) => {
             observer.observe(document, { childList: true, subtree: true })
           })
         })
-        await p.goto(base + (name === 'original' ? '/original.html' : '/'), {
+        const response = await p.goto(base + (name === 'original' ? '/original.html' : '/'), {
           waitUntil: 'domcontentloaded',
         })
+        if (!response?.ok()) throw new Error('页面读取失败 · ' + name)
         const stats = await p.evaluate(async () => {
           const start = await window.readyAt
           const dom = document.querySelectorAll('*').length

@@ -21,7 +21,7 @@ import GuideDialog from './GuideDialog.vue'
 import SettingsDialog from './SettingsDialog.vue'
 import PacksDialog from './PacksDialog.vue'
 import { type Catalog, type Card, type Work } from './types'
-import { catalogs, fetchWork, key } from './library'
+import { activeSeries, catalogs, fetchWork, key } from './library'
 import { defs, screenDefs } from './renderers/magnets'
 import { value, change, warning, upgradeProgress, record } from './progress'
 const packKey = 'toy-lab:activePack'
@@ -379,7 +379,7 @@ onBeforeUnmount(() => {
       />
     </template>
     <footer v-if="pack && step < 0 && !desk">
-      {{ pack.title }}　·　{{ pack.series.length }} 个系列　·　{{ pack.items.length }} 个作品
+      {{ pack.title }}　·　{{ activeSeries(pack).length }} 个系列　·　{{ pack.items.length }} 个作品
     </footer>
   </main>
   <dialog ref="dialog" @cancel.prevent="close" @click.self="close" aria-labelledby="modalHeading">

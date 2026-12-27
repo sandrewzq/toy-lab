@@ -13,9 +13,6 @@ export const tablet = {
   deviceScaleFactor: 1,
 }
 export function source(path = process.env.SOURCE) {
-  const name = '磁力片拼搭手册·80个作品.html'
-  const input =
-    path || ['inputs', '.', '../../调研报告'].map((dir) => resolve(dir, name)).find(existsSync)
-  if (!input) throw new Error('缺少 80 作品原稿，请传入文件路径或将原稿放入 inputs 目录')
-  return pathToFileURL(resolve(input)).href
+  if (!path) throw new Error('历史对照需显式指定外部文件路径')
+  return pathToFileURL(resolve(path)).href
 }

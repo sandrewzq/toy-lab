@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert'
 import { writeFile } from 'node:fs/promises'
 
 const quick = process.argv.includes('--quick')
-const quickSample = ['fish', 'star', 'castle', 'treasure', 'slide', 'town', 'delivery', 'farmcart', 'camper', 'jet', 'biplane', 'rescue', 'crane']
+const quickSample = ['fish', 'star', 'castle', 'treasure', 'slide', 'cake', 'delivery', 'farmcart', 'camper', 'jet', 'biplane', 'rescue', 'igloo', 'race', 'crystal', 'zigzag', 'capsule', 'pinball', 'express', 'bell']
 const devices = [
   [320, 480],
   [320, 568],
@@ -107,7 +107,7 @@ async function inspect(sample) {
     name: card.querySelector('strong').textContent,
   }))
   const count = cards.length
-  check(count === 74 && new Set(cards.map((c) => c.id)).size === 74, 'catalog')
+  check(count === 36 && new Set(cards.map((c) => c.id)).size === 36, 'catalog')
   const targets = sample ? sample.map((id) => cards.find((c) => c.id === id)).filter(Boolean) : cards
   touch('header button')
   touch('.hero .primary')
@@ -177,7 +177,7 @@ async function inspect(sample) {
     }
   }
   check(steps === expectedSteps, 'step count')
-  if (!sample) check(steps === 618, 'full step count')
+  if (!sample) check(steps === 377, 'full step count')
   await tap('.brand')
   await wait('[data-pack=origami]')
   await tap('[data-pack=origami]')

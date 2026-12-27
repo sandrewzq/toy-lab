@@ -5,7 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const phone = process.argv.includes('--phone')
 const quick = process.argv.includes('--quick')
-const quickIds = ['fish', 'star', 'castle', 'treasure', 'slide', 'town', 'maze', 'garage', 'delivery', 'farmcart', 'camper', 'jet', 'biplane', 'rescue', 'crane']
+const quickIds = ['fish', 'star', 'castle', 'treasure', 'slide', 'cake', 'maze', 'garage', 'delivery', 'farmcart', 'camper', 'jet', 'biplane', 'rescue', 'igloo', 'race', 'crystal', 'zigzag', 'capsule', 'pinball', 'express', 'bell']
 const version = shell('dumpsys', 'package', id).match(/versionName=(\S+)/)?.[1]
 assert(version)
 assert.equal(shell('cmd', 'connectivity', 'airplane-mode'), 'enabled')
@@ -82,7 +82,7 @@ try {
     '(' + init.toString() + ')(' + JSON.stringify(quick ? quickIds : null) + ')',
   )
   assert.equal(ids.length, count)
-  if (!quick) assert.equal(count, 74)
+  if (!quick) assert.equal(count, 36)
   assert.equal(phone, width < height, 'Select portrait for --phone and landscape for a tablet')
   const results = []
   for (let i = 0; i < count; i++) {
@@ -97,9 +97,9 @@ try {
   assert.equal(tiles, 1)
   const steps = results.reduce((n, r) => n + r.steps, 0)
   assert(steps > 0)
-  if (!quick) assert.equal(steps, 618)
+  if (!quick) assert.equal(steps, 377)
   if (quick) assert.deepEqual(results.map((r) => r.id), ids)
-  else assert.equal(new Set(results.map((r) => r.id)).size, 74)
+  else assert.equal(new Set(results.map((r) => r.id)).size, 36)
   assert.equal(shell('pidof', id), pid)
   await mkdir('reports', { recursive: true })
   const report = { version, width, height, count, steps, textureReads: tiles, sameProcess: true, results }

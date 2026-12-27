@@ -93,7 +93,7 @@ function prepare() {
 }
 async function browse() {
   const list = []
-  for (const id of ['fish', 'whale', 'stego', 'castle', 'town', 'castle']) {
+  for (const id of ['fish', 'giraffe', 'dog', 'castle', 'cake', 'castle']) {
     const open = await route('[data-id=' + id + '] .cardLink', '.detail')
     await pause(170)
     const back = await route('.crumb>button', '.gallery')
@@ -131,7 +131,7 @@ async function test() {
   await read('scrollTo(0,0)')
   await delay(400)
   await measure('browse', () => run(browse))
-  await read("route('[data-id=town] .cardLink','.detail')")
+  await read("route('[data-id=cake] .cardLink','.detail')")
   await delay(300)
   await measure('previews', () => run(() => scrollPage(60)))
   await read('scrollTo(0,0)')
@@ -163,7 +163,7 @@ async function test() {
   })
   await back()
   await wait('.gallery')
-  await tap('[data-id=town] .cardLink')
+  await tap('[data-id=cake] .cardLink')
   await wait('.detail')
   await delay(400)
   await measure('swipe', async () => {

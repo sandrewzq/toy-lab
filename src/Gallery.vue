@@ -3,7 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import type { Catalog, Card } from './types'
 import { levels, serial, sum } from './types'
 import { record, value, change } from './progress'
-import { key, thumb } from './library'
+import { activeSeries, key, thumb } from './library'
 import { galleryTapGuard } from './galleryTap'
 import {
   ArrowRight,
@@ -49,6 +49,7 @@ const emit = defineEmits<{
 const k = (b: Card) => key(props.pack, b)
 const liked = (b: Card) => !!value(k(b), 'favorite')
 const series = ref<HTMLElement>()
+const seriesOptions = computed(() => [{ name: '全部系列', cat: -1 }, ...activeSeries(props.pack)])
 const grid = ref<HTMLElement>()
 let resize: ResizeObserver | undefined
 let remembered: HTMLElement | undefined
@@ -285,10 +286,10 @@ export function matches(b: Card, p: Catalog, f: Filters, favorite: boolean, done
     </div>
     <div class="categories" ref="series" @scroll.passive="taps.scroll">
       <button
-        v-for="(name, i) in ['全部系列', ...pack.series]"
-        :key="i"
-        :aria-pressed="filter.cat === i - 1"
-        @click="pickSeries(i - 1, $event)"
+        v-for="{ name, cat } in seriesOptions"
+        :key="cat"
+        :aria-pressed="filter.cat === cat"
+        @click="pickSeries(cat, $event)"
       >
         <component :is="categoryIcons[name] ?? LayoutGrid" aria-hidden="true" />{{ name }}
       </button>

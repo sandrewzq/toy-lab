@@ -33,6 +33,17 @@ export function validatePack(p: Pack) {
   for (const a of [p.order, p.series, p.materials])
     check(Array.isArray(a) && a.length && a.every(str) && new Set(a).size === a.length, '重复或空列表')
   check(p.order.every(validId) && p.order.includes(p.featured), '作品编号或推荐')
+  if (p.rebuildFrom !== undefined) {
+    check(
+      p.renderer === 'magnets' &&
+        p.rebuildFrom &&
+        typeof p.rebuildFrom === 'object' &&
+        !Array.isArray(p.rebuildFrom),
+      '改版进度',
+    )
+    for (const [id, step] of Object.entries(p.rebuildFrom))
+      check(p.order.includes(id) && qty(step), '改版步骤 ' + id)
+  }
   if (p.legacySteps !== undefined) {
     check(
       p.legacySteps && typeof p.legacySteps === 'object' && !Array.isArray(p.legacySteps),
@@ -94,6 +105,7 @@ export function validateCatalog(p: Catalog) {
   check(new Set(p.items.map((b) => b.number)).size === p.items.length, '作品编号重复')
   p.items.forEach((b, i) => {
     common(p, b, i)
+    check((p.rebuildFrom?.[b.id] ?? 0) < b.length, '改版落点')
     check((p.legacySteps?.[b.id]?.at(-1) ?? 0) < b.length, '进度落点')
     check(str(b.version) && qty(b.length) && b.length > 0, '版本或步骤数')
   })
@@ -164,6 +176,10 @@ export function validateWork(p: Pack, b: Work, i: number) {
   )
   b.labels?.forEach(mark)
   for (const n of [b.az, b.el, b.backStep]) check(n === undefined || Number.isFinite(n), '视角')
+  if (b.onBackSteps !== undefined)
+    check(!b.flat && qty(b.onBackSteps) && b.onBackSteps < b.steps.length, '平放搭建步数')
+  if (b.gateStep !== undefined)
+    check(b.motion?.kind === 'ball' && qty(b.gateStep) && b.gateStep < b.steps.length, '翻板安装步')
   const m = b.motion
   if (m) {
     check(
@@ -175,10 +191,12 @@ export function validateWork(p: Pack, b: Work, i: number) {
         !('change' in m),
       '机关',
     )
-    check(m.kind === 'ball' || m.path === undefined, '路径')
+    check(m.kind === 'ball' || (m.path === undefined && !('secondPath' in m)), '路径')
     switch (m.kind) {
       case 'ball':
-        check(m.path.length >= 2 && m.path.every(pt), '小球路径')
+        check(m.marker === undefined || m.marker === 'train', '路径标记')
+        for (const path of m.secondPath === undefined ? [m.path] : [m.path, m.secondPath])
+          check(Array.isArray(path) && path.length >= 2 && path.every(pt), '小球路径')
         break
       case 'accordion':
         check([m.start, m.range].every(Number.isFinite), '折角')
